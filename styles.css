@@ -505,6 +505,9 @@ body.ob-mode .topbar, body.ob-mode .bottombar, body.ob-mode .tabbar { display: n
 .techrow .tk.fetch, .techrow .tk.model, .techrow .tk.font { color: var(--amber); }
 .techrow .tm { flex: 1; min-width: 0; word-break: break-word; direction: rtl; unicode-bidi: plaintext; }
 .techrow .tt { flex: 0 0 auto; color: var(--muted); font-size: 10px; }
+.techrow.iserr { border-color: rgba(220,80,80,.45); }
+.techrow .tk.boot, .techrow .tk.data, .techrow .tk.page, .techrow .tk.ui { color: var(--accent); }
+.techrow .tk.match, .techrow .tk.rec, .techrow .tk.sw { color: #7fb2ff; }
 
 /* ===== شاشة التحميل الأولى (المصحف + الموديل) ===== */
 .boot { position: fixed; inset: 0; z-index: 900; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; }
@@ -517,3 +520,4 @@ body.ob-mode .topbar, body.ob-mode .bottombar, body.ob-mode .tabbar { display: n
 .boot-bar > i { display: block; height: 100%; width: 0%; background: var(--accent); transition: width .2s; }
 .boot-row > b { flex: 0 0 38px; font-size: 11px; color: var(--ink); }
 .boot-note { font-size: 11px; color: var(--muted); margin-top: 8px; text-align: center; max-width: 300px; }
+.boot-state { font-size: 11px; color: var(--ink); opacity: .85; margin-top: 2px; text-align: center; max-width: 300px; min-height: 14px; }
