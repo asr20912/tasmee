@@ -285,15 +285,18 @@ function showScreen(name) {
   if ($('mushafBtn')) $('mushafBtn').classList.toggle('on', onSession);
   if ($('resultBar')) $('resultBar').hidden = name !== 'result';
   const isTab = name === 'tabDashboard' || name === 'tabSurahs' || name === 'tabActivity' || name === 'tabMenu';
+  // الشريط السفلي بأربع تابات (زي ترتيل) ظاهر في الرئيسية وفي التابات — مش في القارئ
+  const shell = isTab || name === 'home';
   const chrome = name === 'onboarding' ? false : true;
   const t0 = document.querySelector('.topbar'), b0 = document.querySelector('.bottombar');
   if (!chrome) { if (t0) t0.style.display = 'none'; if (b0) b0.style.display = 'none'; }
   else if (!isTab) { if (t0) t0.style.display = ''; if (b0) b0.style.display = ''; }
   const tb = $('tabbar');
-  if (tb) tb.hidden = !isTab;
+  if (tb) tb.hidden = !shell;
   const top = document.querySelector('.topbar'), bot = document.querySelector('.bottombar');
   if (top) top.style.display = isTab ? 'none' : '';
-  if (bot) bot.style.display = isTab ? 'none' : '';
+  if (bot) bot.style.display = shell ? 'none' : '';
+  if ($('home')) $('home').style.paddingBottom = (name === 'home') ? '84px' : '';
 }
 
 
