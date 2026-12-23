@@ -85,6 +85,25 @@ function pageWords(n) {
   return out;
 }
 
+
+/* الصفحة بتسمّي الكلمة بسورة:آية:رقمها جوه الآية — لازم نحوّل قبل التلوين أو القايمة */
+function domLoc(words, i) {
+  const v = words[i].verse;
+  let k = 0;
+  for (let j = 0; j <= i; j++) if (words[j].verse === v) k++;
+  return v + ':' + k;
+}
+function indexByDomLoc(words, loc) {
+  const p = String(loc).split(':');
+  if (p.length < 3) return -1;
+  const v = p[0] + ':' + p[1], n = Number(p[2]);
+  let k = 0;
+  for (let i = 0; i < words.length; i++) {
+    if (words[i].verse === v) { k++; if (k === n) return i; }
+  }
+  return -1;
+}
+
 function buildIndex() {
   const pages = {};
   const idx = { 2: new Map(), 3: new Map(), 4: new Map() };
@@ -871,7 +890,7 @@ async function alignTick() {
     });
     if (last >= 0) {
       const next = start + last + 1;
-      if (next > (state.liveWords || 0)) { state.liveWords = next; state.liveLoc = slice[last].loc; paintLive(); }
+      if (next > (state.liveWords || 0)) { state.liveWords = next; state.liveIdx = start + last; paintLive(); }
     }
   } catch (e) {
     /* تجاهل */
@@ -923,7 +942,8 @@ function autoScrollToLive() {
   const stage = $('stage');
   if (!stage) return;
   if (Date.now() - (state.userScrollAt || 0) < 3000) return;
-  const loc = state.liveLoc;
+  const lw = pageWords(state.page);
+  const loc = (typeof state.liveIdx === 'number' && lw[state.liveIdx]) ? lw[state.liveIdx].loc : null;
   if (!loc) return;
   const frame = $('mushaf');
   let r = null;
@@ -1566,7 +1586,7 @@ function bind() {
   initModel();
 })();
 
-window.__tasmee = { state, setMode, candidatePages, workerAlignPages, workerTranscribe, openPage, renderPage, showSummary, openPop, endSession, showScreen, locatePage, pageWords, paintLive, check, paintMarks, locateTick, alignTick, startRec, stopRec, workerAlign };
+window.__tasmee = { state, setMode, candidatePages, workerAlignPages, workerTranscribe, openPage, renderPage, showSummary, openPop, endSession, showScreen, locatePage, pageWords, paintLive, check, paintMarks, locateTick, alignTick, startRec, stopRec, workerAlign, openWordMenu, wordIndexByLoc, closeWordMenu };
 window.__tasmee.testUrl = async (url, page) => {
   if (page) openPage(page);
   const blob = await (await fetch(url)).blob();
