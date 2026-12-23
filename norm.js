@@ -11,6 +11,8 @@ const OTHER = { '\u0649': '\u064a', '\u0626': '\u064a', '\u0624': '\u0648', '\u0
 function cleanBase(t) {
   let out = '';
   for (const ch of t.replace(/\u0640/g, '').replace(/[\u200e\u200f]/g, '')) {
+    // الألف الخنجرية (ٰ) في رسم المصحف = ألف ممدودة مكتوبة، لازم تتقارن كألف
+    if (ch === '\u0670') { out += '\u0627'; continue; }
     if (QURAN_MARKS.has(ch)) continue;
     out += ALEFS[ch] || OTHER[ch] || ch;
   }
@@ -50,6 +52,33 @@ export function diac(t) {
 export function wordsLetters(t) { return letters(t).split(' ').filter(Boolean); }
 export function wordsDiac(t) { return diac(t); }
 
+/* ---------- تشابه بين كلمتين (تحرير محدود) ---------- */
+export function lev(a, b) {
+  if (a === b) return 0;
+  const n = a.length, m = b.length;
+  if (!n) return m;
+  if (!m) return n;
+  let prev = new Array(m + 1);
+  let cur = new Array(m + 1);
+  for (let j = 0; j <= m; j++) prev[j] = j;
+  for (let i = 1; i <= n; i++) {
+    cur[0] = i;
+    for (let j = 1; j <= m; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+    }
+    const t = prev; prev = cur; cur = t;
+  }
+  return prev[m];
+}
+
+/** تشابه ٠..١ بين كلمتين (بعد التطبيع) */
+export function sim(a, b) {
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  return 1 - lev(a, b) / Math.max(a.length, b.length);
+}
+
 /* ---------- محاذاة كلمة بكلمة ---------- */
 export function align(ref, hyp) {
   const n = ref.length, m = hyp.length;
@@ -61,7 +90,9 @@ export function align(ref, hyp) {
       if (i === 0 && j === 0) continue;
       let best = Infinity, bp = null;
       if (i > 0 && j > 0) {
-        const c = D[i - 1][j - 1] + (ref[i - 1] === hyp[j - 1] ? 0 : 1);
+        // كلمة قريبة تكلّف أقل من كلمة بعيدة — المحاذاة تفضّل الشبيه
+        const sm = ref[i - 1] === hyp[j - 1] ? 1 : sim(ref[i - 1], hyp[j - 1]);
+        const c = D[i - 1][j - 1] + (1 - sm);
         if (c < best) { best = c; bp = ['match', i - 1, j - 1]; }
       }
       if (i > 0) {
@@ -134,9 +165,16 @@ export function compare(refText, hypText) {
         words[a].hypIndex = b;
         words[a].status = (k === 'exact' || k === 'sukun' || k === 'final' || k === 'shadda') ? 'ok' : 'harakat';
       } else {
-        words[a].status = 'wrong';
+        const sm = sim(rl[a], hl[b]);
+        const lenDiff = Math.abs(rl[a].length - hl[b].length);
         words[a].heard = hd[b];
         words[a].hypIndex = b;
+        words[a].sim = Math.round(sm * 100) / 100;
+        // قريب بدرجة كافية → مش غلطة (ممكن تكون مَد أو همزة وصل أو حرف زيادة)
+        if (sm >= 0.82 || (lenDiff <= 1 && sm >= 0.75)) words[a].status = 'close';
+        // متوسط → من غير لون خالص: مش متأكدين
+        else if (sm >= 0.58) words[a].status = 'unsure';
+        else words[a].status = 'wrong';
       }
     } else if (op === 'ins') {
       extra.push({ text: hd[b], letters: hl[b], hypIndex: b });
@@ -145,10 +183,13 @@ export function compare(refText, hypText) {
   const total = words.length;
   const ok = words.filter((w) => w.status === 'ok').length;
   const harakat = words.filter((w) => w.status === 'harakat').length;
+  const close = words.filter((w) => w.status === 'close').length;
+  const unsure = words.filter((w) => w.status === 'unsure').length;
   const wrong = words.filter((w) => w.status === 'wrong').length;
   const missing = words.filter((w) => w.status === 'missing').length;
+  const good = ok + harakat + close;
   return {
-    words, extra, total, ok, harakat, wrong, missing,
-    mastery: total ? Math.round((ok / total) * 100) : 0,
+    words, extra, total, ok, harakat, close, unsure, wrong, missing,
+    mastery: total ? Math.round((good / total) * 100) : 0,
   };
 }
