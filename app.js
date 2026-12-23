@@ -2828,7 +2828,22 @@ function bind() {
   if ($('drTech')) $('drTech').onclick = () => { closeDrawer(); showScreen('techlog'); };
   if ($('techCopy')) $('techCopy').onclick = async () => {
     const txt = window.__logText ? window.__logText() : '';
-    try { await navigator.clipboard.writeText(txt); setMic('اتنسخ السجل (' + (window.__logRead ? window.__logRead().length : 0) + ' حدث) — الصقه في واتساب'); } catch (e) { setMic('مقدرتش أنسخ — حدد النص بإيدك'); }
+    let ok = false;
+    try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) { ok = false; }
+    if (!ok) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = txt;
+        ta.setAttribute('readonly', 'readonly');
+        ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0';
+        document.body.appendChild(ta);
+        ta.select();
+        ta.setSelectionRange(0, txt.length);
+        ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch (e) { ok = false; }
+    }
+    setMic(ok ? 'اتنسخ السجل (' + (window.__logRead ? window.__logRead().length : 0) + ' حدث) — الصقه في واتساب' : 'مقدرتش أنسخ — السجل ظاهر تحت، حدده بإيدك');
   };
   if ($('techClear')) $('techClear').onclick = () => { if (window.__logClear) window.__logClear(); renderTechLog(); setMic('اتمسح السجل'); };
   $('drPlan').onclick = () => { closeDrawer(); if (state.page) showScreen('session'); };
