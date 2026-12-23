@@ -1082,7 +1082,7 @@ function progress() { try { return JSON.parse(localStorage.getItem('tasmee.progr
 function saveProgress(p) { localStorage.setItem('tasmee.progress', JSON.stringify(p)); }
 
 function renderHome() {
-  if (!state.mushaf || !state.quran) { if (window.__log) window.__log('ui', 'fail(renderHome) → data=null', '', true); return; }
+  if (!state.quran) { if (window.__log) window.__log('ui', 'renderHome() → مؤجل (quran لسه)', ''); return; }
   const list = $('surahList');
   const q = ($('search').value || '').trim();
   list.innerHTML = '';
