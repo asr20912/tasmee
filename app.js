@@ -1750,15 +1750,30 @@ function cleanHyp(t) {
     .trim();
 }
 
-/** سطر «سمعت:» تحت الصفحة: يقصّر الصفحة بقدره بدل ما يغطّيها */
+/** سطر «سمعت:»: ملزوق فوق الشريط السفلي، ولو هيزحم الصفحة بيقصّرها بقدره */
 function placeDbg() {
-  const dbg = $('dbgText'), ses = $('session');
+  const dbg = $('dbgText'), ses = $('session'), stage = $('stage'), bb = document.querySelector('.bottombar');
   if (!dbg || !ses) return;
-  const want = (!dbg.hidden && ses.classList.contains('active')) ? (dbg.offsetHeight + 8) : 0;
-  if (state._dbgH === want) return;
-  state._dbgH = want;
-  if (want) { ses.classList.add('dbg-on'); ses.style.setProperty('--dbg-h', want + 'px'); }
-  else { ses.classList.remove('dbg-on'); ses.style.removeProperty('--dbg-h'); }
+  if (dbg.hidden || !ses.classList.contains('active')) {
+    if (state._dbgH) {
+      state._dbgH = 0; state._padBase = null;
+      ses.style.paddingBottom = ''; dbg.style.bottom = '';
+      try { fitSheet(); } catch (e) {}
+      try { paintMarks(); } catch (e) {}
+    }
+    return;
+  }
+  const vh = window.innerHeight;
+  const bbTop = bb ? bb.getBoundingClientRect().top : vh;
+  dbg.style.bottom = Math.max(0, Math.round(vh - bbTop + 6)) + 'px';
+  const h = dbg.offsetHeight;
+  if (state._dbgH === h) return;
+  state._dbgH = h;
+  if (state._padBase == null) state._padBase = parseFloat(getComputedStyle(ses).paddingBottom) || 0;
+  const wantTop = bbTop - h - 8;
+  const sb = stage ? stage.getBoundingClientRect().bottom : wantTop;
+  const cut = Math.max(0, Math.round(sb - wantTop));
+  ses.style.paddingBottom = cut ? Math.round(state._padBase + cut) + 'px' : '';
   try { fitSheet(); } catch (e) {}
   try { paintMarks(); } catch (e) {}
 }
