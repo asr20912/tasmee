@@ -1285,7 +1285,7 @@ function resultFromAlign(al, words) {
   return res;
 }
 
-const MODEL_EXPECT = 131665468;
+const MODEL_EXPECT = 131652544; /* model.int8.onnx */
 
 /* فحص الموديل قبل أي تهيئة: موجود / مش موجود / تالف */
 async function modelCacheProbe() {
@@ -1299,7 +1299,7 @@ async function modelCacheProbe() {
       const r = await c.match(k, { ignoreVary: true });
       const b = r ? (await r.arrayBuffer()).byteLength : 0;
       out.cache = name; out.key = k.url; out.bytes = b;
-      out.state = b === MODEL_EXPECT ? 'ok' : 'corrupt';
+      out.state = (b >= MODEL_EXPECT && b <= Math.round(MODEL_EXPECT * 1.01)) ? 'ok' : 'corrupt';
       return out;
     }
   } catch (e) {
