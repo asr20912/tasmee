@@ -457,6 +457,70 @@ function renderTechLog() {
     : '<div class="card" style="text-align:center">مفيش أعطال مسجلة.</div>';
 }
 
+/** حزمة المصحف: نص الصفحات + الفهرس + خطوط QCF — تنزيل مرة واحدة في كاش مستقل */
+const MUSHAF_CACHE = 'tasmee-mushaf-v1';
+const mushafBundle = { done: 0, total: 0, ready: false, busy: false };
+
+function paintBoot() {
+  const m = $('bootMushafPct'), f = $('bootMushafFill'), mp = $('bootModelPct'), mf = $('bootModelFill'), box = $('boot');
+  if (m && f) { const p = mushafBundle.total ? Math.round((mushafBundle.done / mushafBundle.total) * 100) : 0; m.textContent = ar(p) + '٪'; f.style.width = p + '%'; }
+  if (mp && mf) { const p = state.ready ? 100 : Math.round((state.modelPct || 0)); mp.textContent = ar(p) + '٪'; mf.style.width = p + '%'; }
+  if (box) {
+    const mushafDone = mushafBundle.ready || mushafBundle.total === 0;
+    const modelDone = !!state.ready;
+    box.hidden = mushafDone && modelDone;
+    if ($('bootNote')) $('bootNote').textContent = (mushafDone && !modelDone) ? 'خلص المصحف — فاضل موديل الصوت' : (!mushafDone && modelDone ? 'خلص الموديل — فاضل المصحف' : '');
+  }
+}
+
+async function ensureMushafBundle() {
+  if (mushafBundle.busy) return;
+  mushafBundle.busy = true;
+  let cache = null;
+  try { cache = await caches.open(MUSHAF_CACHE); } catch (e) { cache = null; }
+  let files = [];
+  try {
+    const res = await fetch('mushaf_bundle.json');
+    files = (await res.json()).files || [];
+  } catch (e) {
+    if (window.__log) window.__log('mushaf', 'فشل قراءة قائمة حزمة المصحف', e && e.message);
+    mushafBundle.busy = false; mushafBundle.ready = true; paintBoot(); return;
+  }
+  mushafBundle.total = files.length;
+  let done = 0, failed = 0;
+  const queue = files.slice();
+  const worker = async () => {
+    for (;;) {
+      const f = queue.shift();
+      if (!f) return;
+      const url = new URL(f, location.href).href;
+      let ok = false;
+      if (cache) { try { ok = !!(await cache.match(url, { ignoreVary: true })); } catch (e) { ok = false; } }
+      if (!ok) {
+        for (let a = 0; a < 2 && !ok; a++) {
+          try {
+            const res = await fetch(url, { cache: 'reload' });
+            if (res.ok && cache) { await cache.put(url, res.clone()); ok = true; }
+          } catch (e) {
+            if (window.__log) window.__log('mushaf', 'فشل تنزيل ' + f.slice(0, 90) + ' (محاولة ' + (a + 1) + ')', e && e.message);
+          }
+        }
+      }
+      if (!ok) failed++;
+      done++; mushafBundle.done = done;
+      if (done % 5 === 0 || done === files.length) paintBoot();
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]);
+  mushafBundle.ready = failed === 0;
+  mushafBundle.busy = false;
+  if (window.__log) window.__log('mushaf', 'حزمة المصحف: ' + done + ' ملف، فشل ' + failed);
+  paintBoot();
+  if (mushafBundle.ready) {
+    try { localStorage.setItem('tasmee.mushafBundle', '1'); } catch (e) {}
+  }
+}
+
 function renderTabs() {
   // اللوحة
   const items = savedSessions();
@@ -1516,6 +1580,11 @@ async function playPage() {
 
 /* ---------------- التسجيل ---------------- */
 async function startRec(locate = false) {
+  if (!mushafBundle.ready && mushafBundle.total > 0) {
+    const p = Math.round((mushafBundle.done / mushafBundle.total) * 100);
+    setMic('لسه بيتحمّل المصحف ' + ar(p) + '٪ — استنى يخلص');
+    return;
+  }
   saveResume();
   state.errBeeped = false;
   beep('start'); buzz(30);
@@ -2678,6 +2747,8 @@ function bind() {
   const bootModel = () => { try { initModel(); } catch (e) { console.error(e); } };
   if (window.requestIdleCallback) requestIdleCallback(bootModel, { timeout: 2000 });
   else setTimeout(bootModel, 900);
+  paintBoot();
+  setTimeout(() => { try { ensureMushafBundle(); } catch (e) {} }, 600);
   try {
     if (localStorage.getItem('tasmee.onboarded') !== '1') { showScreen('onboarding'); obShow(0); }
     else showTab('tabDashboard');   // نبدأ على اللوحة بالشريط السفلي (زي ترتيل) — مش جوّه القارئ
