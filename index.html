@@ -21,6 +21,8 @@
 </header>
 
 <!-- ===== الرئيسية ===== -->
+<div id="splash" class="splash"><div class="splash-logo">تسميع</div><div class="splash-sub">القرآن بالتلاوة</div><div class="splash-dot"></div></div>
+
 <section id="home" class="screen active">
   <div class="hero" id="continueCard" hidden>
     <div class="lbl">تابع من حيث وقفت</div>
@@ -170,6 +172,12 @@
         <button data-v="5">٥ صفحات</button>
       </div>
     </div>
+    <div class="ob-step" data-step="5" hidden>
+      <div class="ob-title">ابدأ بتجربة مجانية لـ١٤ يوم</div>
+      <div class="ob-sub">تسميع مجاني بالكامل — مفيش اشتراك ومفيش حساب.</div>
+      <button class="btn-primary" id="obAllowMic">سماح للميكروفون</button>
+      <button class="btn-primary" id="obSkip" style="background:transparent;color:inherit;opacity:.7">تخطي</button>
+    </div>
     <div class="ob-step" data-step="4" hidden>
       <div class="ob-title">بسم الله،</div>
       <div class="ob-sub">ابدأ ببسم الله، وافتح باب الأجر بخطوة صادقة واحدة.</div>
@@ -186,6 +194,10 @@
     <div class="card streak-card" id="tabStreak"></div>
     <div class="card" id="tabTasks"></div>
     <div class="card" id="tabNextReview"></div>
+    <div class="card" id="tabRing"></div>
+    <div class="card" id="tabTrend"></div>
+    <div class="card" id="tabMissing"></div>
+    <div class="card" id="tabGift"></div>
     <div class="card" id="tabAyah"></div>
     <button class="btn-primary" id="tabStart">ابدأ التلاوة</button>
   </div>
@@ -204,12 +216,18 @@
   <div class="tab-wrap">
     <div class="tab-title">نشاط</div>
     <div id="progressCards"></div>
+    <div id="heatCard"></div>
     <div id="goalsList"></div>
     <button class="btn-primary" id="addGoalBtn">أضف هدفًا</button>
     <button class="btn-primary" id="addHabitBtn" style="margin-top:8px;background:rgba(87,215,152,.14);color:#57D798">أضف هدف عادة</button>
     <div id="addGoalForm" class="card" hidden>
       <div class="goal-head">بسم الله، ابدأ هدف مخصص</div>
       <div id="goalSuggest" class="sugg"></div>
+      <div class="goal-sub" style="margin-top:10px">اختر الأجزاء المحفوظة</div>
+      <div class="juzpick" id="juzPick"></div>
+      <div class="goal-sub" style="margin-top:10px">عجلة اختيار نطاق مخصص</div>
+      <input type="range" id="agWheel" class="wheel" min="1" max="604" value="1" />
+      <div class="goal-sub" id="agWheelVal">إلى صفحة ١</div>
       <div class="ag-row"><button class="ag-type on" data-type="review">مراجعة</button><button class="ag-type" data-type="memorize">حفظ</button></div>
       <div class="ag-row"><label>من صفحة</label><input id="agFrom" type="number" min="1" max="604" value="1" /></div>
       <div class="ag-row"><label>إلى صفحة</label><input id="agTo" type="number" min="1" max="604" value="1" /></div>
@@ -222,6 +240,8 @@
       </div>
       <button class="btn-primary" id="agSave">حفظ الهدف</button>
     </div>
+    <div id="planCard"></div>
+    <div id="srsCard"></div>
     <div id="goalsArchive"></div>
   </div>
 </section>
@@ -234,10 +254,10 @@
 </section>
 
 <nav class="tabbar" id="tabbar" hidden>
-  <button class="tab-item" data-tab="tabDashboard"><span class="tab-ico">▦</span><span>اللوحة</span></button>
-  <button class="tab-item" data-tab="tabSurahs"><span class="tab-ico">☰</span><span>السور</span></button>
-  <button class="tab-item" data-tab="tabActivity"><span class="tab-ico">◎</span><span>نشاط</span></button>
-  <button class="tab-item" data-tab="tabMenu"><span class="tab-ico">≡</span><span>قائمة</span></button>
+  <button class="tab-item" data-tab="tabDashboard"><span class="tab-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span><span>اللوحة</span></button>
+  <button class="tab-item" data-tab="tabSurahs"><span class="tab-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span><span>السور</span></button>
+  <button class="tab-item" data-tab="tabActivity"><span class="tab-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg></span><span>نشاط</span></button>
+  <button class="tab-item" data-tab="tabMenu"><span class="tab-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M4 6h4M4 12h4M4 18h4M16 6h4M16 12h4M16 18h4"/></svg></span><span>قائمة</span></button>
 </nav>
 
 <!-- الشريط السفلي الوحيد -->
@@ -282,6 +302,12 @@
   <div class="wm-hist" id="wmHist" hidden></div>
 </div>
 <div id="wordMenuBack" class="wm-back" hidden></div>
+
+<div id="playerBar" class="playerbar" hidden>
+  <button id="plToggle" class="pl-btn">▶</button>
+  <div class="pl-meta"><div class="pl-title" id="plTitle">—</div><div class="pl-sub" id="plSub"></div></div>
+  <button id="plClose" class="pl-x">✕</button>
+</div>
 
 <div class="modelbar" id="modelBar">
   <div class="t" id="modelText">جاري تجهيز الموديل…</div>
