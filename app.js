@@ -43,6 +43,7 @@ const state = {
   lastLocate: null,
   surahPage: {},
   hideVerses: false,
+  hideAyahMarks: localStorage.getItem('tasmee.hideAyahMarks') === '1',
 };
 
 const pad3 = (n) => String(n).padStart(3, '0');
@@ -278,6 +279,13 @@ function firstErrorIdx() {
 }
 
 /* ---------------- الإقلاع ---------------- */
+function hideSplash() {
+  const sp = $('splash');
+  if (!sp) return;
+  sp.classList.add('hide');
+  setTimeout(() => { sp.style.display = 'none'; }, 600);
+}
+
 function obShow(n) {
   document.querySelectorAll('.ob-step').forEach((el) => { el.hidden = Number(el.dataset.step) !== n; });
 }
@@ -294,8 +302,13 @@ function obBind() {
       };
     });
   };
-  pick('obIntent', 1, 'tasmee.intent');
-  if ($('obIntentNext')) $('obIntentNext').onclick = () => obShow(1);
+  pick('obIntent', 5, 'tasmee.intent');
+  if ($('obIntentNext')) $('obIntentNext').onclick = () => obShow(5);
+  if ($('obSkip')) $('obSkip').onclick = () => obShow(1);
+  if ($('obAllowMic')) $('obAllowMic').onclick = async () => {
+    try { const st = await navigator.mediaDevices.getUserMedia({ audio: true }); st.getTracks().forEach((t) => t.stop()); setMic('الميكروفون جاهز'); } catch (e) {}
+    obShow(1);
+  };
   pick('obJuz', 2, 'tasmee.juzMemorized');
   pick('obActive', 3, 'tasmee.activeMemorizing');
   pick('obPages', 4, 'tasmee.pagesGoal');
@@ -352,6 +365,43 @@ function renderTabs() {
     const nxt = new Date(); nxt.setDate(nxt.getDate() + 1);
     $('tabNextReview').innerHTML = `<div class="goal-head">المراجعة القادمة</div><div class="goal-sub">المراجعة القادمة خلال ${ar(24 - new Date().getHours())} ساعة</div>`;
   }
+  // مؤشر الحفظ الدائري
+  if ($('tabRing')) {
+    const tot = goal ? Math.max(1, goal.to - goal.from + 1) : 1;
+    const pctRing = Math.min(100, Math.round((done / tot) * 100));
+    const C = 2 * Math.PI * 26;
+    $('tabRing').innerHTML = `<div class="ring-wrap">
+      <svg width="64" height="64" viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="6"/>
+      <circle cx="32" cy="32" r="26" fill="none" stroke="#57D798" stroke-width="6" stroke-linecap="round"
+        stroke-dasharray="${C}" stroke-dashoffset="${C - (C * pctRing) / 100}" transform="rotate(-90 32 32)"/></svg>
+      <div><div class="ring-num">${ar(pctRing)}٪</div><div class="goal-sub">مؤشر الحفظ</div></div></div>`;
+  }
+  // استمع إلى تطورك بمرور الوقت
+  if ($('tabTrend')) {
+    const last7 = savedSessions().slice(-7);
+    const trend = last7.length > 1
+      ? (last7[last7.length - 1].mastery || 0) >= (last7[0].mastery || 0) ? 'في تحسّن' : 'محتاج مراجعة أكتر'
+      : 'لسه محتاج تسميعات أكتر';
+    $('tabTrend').innerHTML = `<div class="goal-head">استمع إلى تطورك بمرور الوقت</div><div class="goal-sub">${trend} · ${ar(last7.length)} تسميعة</div>`;
+  }
+  // أكمل المعلومات المفقودة
+  if ($('tabMissing')) {
+    const have = ['tasmee.intent', 'tasmee.juzMemorized', 'tasmee.activeMemorizing', 'tasmee.pagesGoal'].filter((k) => localStorage.getItem(k) !== null);
+    $('tabMissing').innerHTML = have.length < 4
+      ? `<div class="goal-head">أكمل المعلومات المفقودة للهدف للمتابعة</div><div class="goal-sub">${ar(4 - have.length)} معلومات ناقصة</div>`
+      : '';
+    if (have.length >= 4) $('tabMissing').hidden = true;
+  }
+  // اقرأ القرآن، وأهدِ القرآن
+  if ($('tabGift')) {
+    $('tabGift').innerHTML = `<div class="goal-head">اقرأ القرآن، وأهدِ القرآن</div><button class="btn-primary" id="giftNow" style="margin-top:8px;background:rgba(87,215,152,.14);color:#57D798">أهدِ تسميع لحد تحبه</button>`;
+    const gb = $('giftNow');
+    if (gb) gb.onclick = () => {
+      const txt = 'تسميع — احفظ القرآن بالتلاوة: https://tasmee-belal.surge.sh';
+      if (navigator.share) navigator.share({ title: 'تسميع', text: txt }).catch(() => {});
+      else { try { navigator.clipboard.writeText(txt); } catch (e) {} setMic('اتنسخ رابط الإهداء'); }
+    };
+  }
   if ($('tabAyah')) {
     const v = state.quran && state.quran.verses ? Object.values(state.quran.verses)[0] : null;
     const txt = (state.quran && state.quran.chapters && state.quran.chapters[0]) ? 'آية كل يوم — «وَرَتِّلِ ٱلْقُرْءَانَ تَرْتِيلًا»' : '';
@@ -389,6 +439,18 @@ function renderTabs() {
         <div class="goal-sub">المراجعة القادمة: خلال ${ar(24 - new Date().getHours())} ساعة</div>
         <div class="bars">${days.map((d) => `<div class="bar-col"><div class="bar-v" style="height:${Math.round((d.n / maxN) * 46) + 3}px"></div><span>${d.k.slice(8)}</span></div>`).join('')}</div>
       </div>`;
+  }
+  // خريطة حرارة المصحف
+  if ($('heatCard')) {
+    const pgs = new Set();
+    for (const k of Object.keys(state.results || {})) pgs.add(Number(k));
+    savedSessions().forEach((x) => { if (x.page) pgs.add(Number(x.page)); });
+    const tracked = pgs.size;
+    let cells = '';
+    for (let i = 1; i <= 604; i++) cells += `<span class="hm${pgs.has(i) ? ' on' : ''}"></span>`;
+    $('heatCard').innerHTML = `<div class="goal-head">خريطة حرارة المصحف</div>
+      <div class="goal-sub">${ar(tracked)} من ${ar(604)} صفحات قيد المراجعة</div>
+      <div class="heatgrid">${cells}</div>`;
   }
   // نشاط = الأهداف
   if ($('goalsList')) {
@@ -436,6 +498,34 @@ function renderTabs() {
       });
     }
   }
+  // خطة المراجعة + SRS
+  if ($('planCard')) {
+    $('planCard').innerHTML = goal
+      ? `<div class="goal-head">خطة مراجعتك جاهزة</div><div class="goal-sub">${ar(goal.perDay)} صفحة اليوم · ${({ daily: 'كل يوم', weekly: 'كل أسبوع', biweekly: 'كل أسبوعين', monthly: 'كل شهرين' }[goal.freq || 'daily'])}</div>`
+      : `<div class="goal-head">خطة مراجعتك جاهزة</div><div class="goal-sub">حدّد هدفك وتظهر الخطة هنا</div>`;
+  }
+  if ($('srsCard')) {
+    $('srsCard').innerHTML = `<div class="goal-head">نظام التكرار المتباعد</div>
+      <div class="goal-sub">المراجعة القادمة: بعد ${ar(1)} يوم · ثم ${ar(3)} · ${ar(7)} · ${ar(16)} · ${ar(35)}</div>`;
+  }
+  // اختيار الأجزاء المحفوظة
+  if ($('juzPick')) {
+    let sel = [];
+    try { sel = JSON.parse(localStorage.getItem('tasmee.savedJuz') || '[]'); } catch (e) {}
+    $('juzPick').innerHTML = Array.from({ length: 30 }, (_, i) => i + 1).map((j) => `<button data-j="${j}" class="${sel.includes(j) ? 'on' : ''}">${ar(j)}</button>`).join('');
+    [...$('juzPick').querySelectorAll('button')].forEach((b) => {
+      b.onclick = () => {
+        const j = Number(b.dataset.j);
+        let cur = [];
+        try { cur = JSON.parse(localStorage.getItem('tasmee.savedJuz') || '[]'); } catch (e) {}
+        cur = cur.includes(j) ? cur.filter((x) => x !== j) : cur.concat(j);
+        localStorage.setItem('tasmee.savedJuz', JSON.stringify(cur));
+        b.classList.toggle('on');
+        const jp = juzPages();
+        if (jp[j]) { $('agFrom').value = String(jp[j]); $('agTo').value = String(Math.min(604, jp[j] + (Number($('agPerDay').value) || 1) - 1)); }
+      };
+    });
+  }
   // قائمة
   if ($('menuList')) {
     const rows = [
@@ -443,6 +533,7 @@ function renderTabs() {
       ['الوضع الليلي', 'theme'],
       ['إخفاء الكلمات التي لم تتلوها بعد', 'peek'],
       ['إخفاء الآيات', 'hide'],
+      ['إخفاء علامات الآية: ' + (state.hideAyahMarks ? 'مقفول' : 'ظاهر'), 'ayahmarks'],
       ['جلسات قابلة للتكملة', 'resume'],
       ['قفل الجلسة على الصفحة الحالية', 'lock'],
       ['مستوى الصرامة: ' + ({ tolerant: 'متساهل', normal: 'عادي', strict: 'صارم' }[localStorage.getItem('tasmee.strictness') || 'normal']), 'strict'],
@@ -450,6 +541,8 @@ function renderTabs() {
       ['حفظ البيانات الصوتية: ' + (localStorage.getItem('tasmee.keepAudio') === '1' ? 'محفوظ' : 'مؤقت'), 'audio'],
       ['القارئ الخارق: ' + (localStorage.getItem('tasmee.superReader') === '1' ? 'مفتوح' : 'مقفول'), 'super'],
       ['جلسات الاستماع', 'listen'],
+      ['الحساب: بدون حساب — البيانات على جهازك', 'account'],
+      ['تبديل الحساب', 'switch'],
       ['أهدِ ترتيل', 'gift'],
       ['الخطة العائلية', 'family'],
       ['تحدي رمضان', 'ramadan'],
@@ -467,6 +560,7 @@ function renderTabs() {
         if (k === 'theme') { toggleTheme(); return; }
         if (k === 'peek') { state.peek = !state.peek; renderPage(); return; }
         if (k === 'hide') { state.hideVerses = !state.hideVerses; renderPage(); return; }
+        if (k === 'ayahmarks') { state.hideAyahMarks = !state.hideAyahMarks; localStorage.setItem('tasmee.hideAyahMarks', state.hideAyahMarks ? '1' : '0'); paintMarks(); renderTabs(); return; }
         if (k === 'resume') { state.resumable = !state.resumable; localStorage.setItem('tasmee.resumable', state.resumable ? '1' : '0'); return; }
         if (k === 'strict') {
           const order = ['tolerant', 'normal', 'strict'];
@@ -515,6 +609,8 @@ function renderTabs() {
           renderTabs(); return;
         }
         if (k === 'listen') { showScreen('listen'); renderListen(); return; }
+        if (k === 'account') { setMic('تسميع بدون حساب: كل حاجة محفوظة على جهازك بس'); return; }
+        if (k === 'switch') { setMic('مفيش حسابات في تسميع — مفيش حاجة تتبدّل'); return; }
         if (k === 'gift') {
           const txt = 'تسميع — احفظ القرآن بالتلاوة: https://tasmee-belal.surge.sh';
           if (navigator.share) navigator.share({ title: 'تسميع', text: txt }).catch(() => {});
@@ -534,6 +630,12 @@ function juzPages() {
   for (const k of Object.keys(m)) { const pg = m[k]; if (pg && pg.juz && !out[pg.juz]) out[pg.juz] = Number(k); }
   return out;
 }
+function hizbPages() {
+  const out = {};
+  const m = state.mushaf || {};
+  for (const k of Object.keys(m)) { const pg = m[k]; if (pg && pg.hizb && !out[pg.hizb]) out[pg.hizb] = Number(k); }
+  return out;
+}
 function renderJuzBar() {
   const bar = $('juzBar');
   if (!bar) return;
@@ -544,7 +646,21 @@ function renderJuzBar() {
   [...bar.querySelectorAll('button')].forEach((b) => {
     b.onclick = () => {
       const v = b.dataset.j;
-      if (v === 'hizb') { const j = juzs[0]; setMic('الحزب: ' + ar((state.mushaf[String(jp[j])] || {}).hizb || 1)); }
+      if (v === 'hizb') {
+        const hz = hizbPages();
+        const hs = Object.keys(hz).map(Number).sort((a, b) => a - b);
+        if (!hs.length) return;
+        bar.innerHTML = `<button data-j="juz">اختيار الجزء</button>` + hs.map((h) => `<button data-j="h${h}">حزب ${ar(h)}</button>`).join('');
+        [...bar.querySelectorAll('button')].forEach((nb) => {
+          nb.onclick = () => {
+            const val = nb.dataset.j;
+            if (val === 'juz') { renderJuzBar(); return; }
+            const p2 = hz[Number(val.slice(1))];
+            if (p2) { openPage(p2); showScreen('session'); }
+          };
+        });
+        return;
+      }
       const p = v === 'hizb' ? jp[juzs[0]] : jp[Number(v)];
       if (p) { openPage(p); showScreen('session'); }
     };
@@ -1057,6 +1173,18 @@ function paintMarks() {
     if (cur) marks.push({ loc: words[i].loc, status: 'live' });
   }
   win.applyMarks(marks);
+  // إخفاء علامات الآية = آخر جليف في كل آية (رقم الآية)
+  try {
+    const wmap = win.__wordMap || {};
+    const lastOf = {};
+    Object.keys(wmap).forEach((loc) => {
+      const parts = loc.split(':');
+      const k2 = parts[0] + ':' + parts[1];
+      const idx = Number(parts[2]);
+      if (!lastOf[k2] || idx > lastOf[k2].idx) lastOf[k2] = { idx, loc };
+    });
+    Object.keys(lastOf).forEach((k2) => { wmap[lastOf[k2].loc].classList.toggle('tm-noaya', !!state.hideAyahMarks); });
+  } catch (e) {}
   const badN = marks.filter((m) => m.status === 'bad').length;
   if ($('liveCount')) { $('liveCount').hidden = !badN; $('liveCount').textContent = 'أخطاء: ' + ar(badN); }
   try {
@@ -1181,6 +1309,8 @@ function pauseRec() {
   clearInterval(state.locateTimer); state.locateTimer = null;
   const { rec } = state.rec;
   try { if (rec.state === 'recording') rec.pause(); } catch (e) {}
+  try { const w = $('mushaf').contentWindow; if (w && w.applyMarks) w.applyMarks([]); } catch (e) {}
+  if ($('liveCount')) $('liveCount').hidden = true;
   setMic('موقّف مؤقتًا — دوس «متابعة» تكمل من نفس المكان');
   $('pauseBar').hidden = false;
   $('bigMic').classList.add('paused');
@@ -1614,10 +1744,26 @@ function renderResultList(res) {
   $('revCount').textContent = ar(res.review);
   const box = $('resultList');
   box.innerHTML = '';
-  const badCount = res.words.filter((w) => w.status === 'wrong' || w.status === 'bad').length;
-  box.innerHTML = badCount
-    ? '<div class="card" style="text-align:center;line-height:2">دوس على أي كلمة ملوّنة في الصفحة عشان تسمعها أو تصحّحها</div>'
+  const items = res.words.map((w, i) => ({ ...w, i })).filter((w) => w.status !== 'ok');
+  box.innerHTML = items.length
+    ? items.map((w) => {
+      const manual = state.corrections[state.page + ':' + w.i] === 'wrong';
+      return `<div class="errrow"><div><div class="eword">${w.text}</div>
+        <div class="emeta">صفحة ${ar(state.page)}${manual ? ' · أنت أضفت هذا الخطأ. احذفه للتراجع.' : ''}</div></div>
+        <button class="tag b errdel" data-i="${w.i}">احذف الخطأ حتى لا يُحتسب</button></div>`;
+    }).join('')
     : '<div class="card" style="text-align:center">مفيش أخطاء في الصفحة دي. تمام.</div>';
+  [...box.querySelectorAll('.errdel')].forEach((b) => {
+    b.onclick = () => {
+      const i = Number(b.dataset.i);
+      const r = state.results[state.page];
+      if (!r || !r.words[i]) return;
+      r.words[i].status = 'ok';
+      state.corrections[state.page + ':' + i] = 'ok';
+      removeFromLog(state.page, i);
+      recompute(r); paintMarks(); renderResultList(r); showSummary(r);
+    };
+  });
   paintResultBar(res);
 }
 
@@ -1848,6 +1994,8 @@ function playUserAt(i) {
 }
 
 function playUser() {
+  if ($('playerBar')) { showPlayer('استماع لقراءتي', `صفحة ${ar(state.page || 1)}`); }
+  if (state.userAudioEl) { try { state.userAudioEl.pause(); } catch (e) {} }
   if (popIdx === null || !state.sessionAudio || !state.slices) return;
   const sl = state.slices[popIdx];
   if (!sl) return;
@@ -1856,10 +2004,19 @@ function playUser() {
   new Audio(url).play();
 }
 
+function showPlayer(title, sub) {
+  if (!$('playerBar')) return;
+  $('playerBar').hidden = false;
+  if ($('plTitle')) $('plTitle').textContent = title;
+  if ($('plSub')) $('plSub').textContent = sub || '';
+  if ($('plToggle')) $('plToggle').textContent = '❚❚';
+}
+
 function playReciter() {
   const el = $('reciterAudio');
   el.currentTime = 0;
   el.play();
+  showPlayer('استماع للشيخ', `صفحة ${ar(state.page || 1)}`);
 }
 
 function markOk() {
@@ -2037,6 +2194,11 @@ function bind() {
   if ($('addGoalBtn')) $('addGoalBtn').onclick = () => { const f = $('addGoalForm'); f.hidden = !f.hidden; };
   if ($('addHabitBtn')) $('addHabitBtn').onclick = () => { const f = $('addGoalForm'); f.hidden = false; const fr = document.querySelector('.ag-freq[data-f="daily"]'); if (fr) { document.querySelectorAll('.ag-freq').forEach((x) => x.classList.remove('on')); fr.classList.add('on'); } setMic('هدف عادة: اختار صفحة وعدد صفحات في اليوم'); };
   [...document.querySelectorAll('.ag-type')].forEach((b) => { b.onclick = () => { document.querySelectorAll('.ag-type').forEach((x) => x.classList.remove('on')); b.classList.add('on'); }; });
+  if ($('agWheel')) $('agWheel').oninput = () => {
+    const v = Number($('agWheel').value) || 1;
+    $('agTo').value = String(v);
+    if ($('agWheelVal')) $('agWheelVal').textContent = 'إلى صفحة ' + ar(v);
+  };
   if ($('agSave')) $('agSave').onclick = () => {
     const type = (document.querySelector('.ag-type.on') || {}).dataset ? document.querySelector('.ag-type.on').dataset.type : 'review';
     const from = Number($('agFrom').value) || 1, to = Number($('agTo').value) || from, perDay = Number($('agPerDay').value) || 1;
@@ -2054,6 +2216,12 @@ function bind() {
       else placeWordMenu();
     }
   }, { passive: true });
+  if ($('plToggle')) $('plToggle').onclick = () => {
+    const a = $('reciterAudio');
+    if (a && !a.paused) { a.pause(); $('plToggle').textContent = '▶'; }
+    else if (a) { a.play().catch(() => {}); $('plToggle').textContent = '❚❚'; }
+  };
+  if ($('plClose')) $('plClose').onclick = () => { $('playerBar').hidden = true; try { $('reciterAudio').pause(); } catch (e) {} };
   $('wordMenuBack').onclick = () => closeWordMenu();
   window.addEventListener('scroll', placeWordMenu, true);
   window.addEventListener('resize', placeWordMenu);
@@ -2124,7 +2292,10 @@ function bind() {
   } catch (e) {}
 })();
 
-window.__tasmee = { state, startListening, renderListen, listenSessions, showTab, renderTabs, goalsData, obShow, setMode, candidatePages, workerAlignPages, workerTranscribe, openPage, renderPage, showSummary, openPop, endSession, showScreen, locatePage, pageWords, paintLive, check, paintMarks, locateTick, alignTick, startRec, stopRec, workerAlign, openWordMenu, wordIndexByLoc, closeWordMenu };
+setTimeout(hideSplash, 1200);
+window.addEventListener('load', () => setTimeout(hideSplash, 600));
+
+window.__tasmee = { state, hideSplash, startListening, renderListen, listenSessions, showTab, renderTabs, goalsData, obShow, setMode, candidatePages, workerAlignPages, workerTranscribe, openPage, renderPage, showSummary, openPop, endSession, showScreen, locatePage, pageWords, paintLive, check, paintMarks, locateTick, alignTick, startRec, stopRec, workerAlign, openWordMenu, wordIndexByLoc, closeWordMenu };
 window.__tasmee.testUrl = async (url, page) => {
   if (page) openPage(page);
   const blob = await (await fetch(url)).blob();
