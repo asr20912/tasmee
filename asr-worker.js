@@ -22,6 +22,33 @@ function fetchT(url, opts, ms) {
 }
 
 
+
+// تنزيل بثّي: المؤشر بيتحرك كل ثانية، والمهلة على السكوت مش على الوقت الكلي
+async function fetchStream(u, idleMs, onBytes) {
+  const c = new AbortController();
+  let timer = setTimeout(function () { c.abort(); }, idleMs);
+  let res;
+  try { res = await fetch(u, { signal: c.signal }); }
+  catch (e) { clearTimeout(timer); throw new Error('السيرفر مش بيرد (' + Math.round(idleMs / 1000) + 'ث)'); }
+  if (!res.ok) { clearTimeout(timer); throw new Error('HTTP ' + res.status); }
+  const len = Number(res.headers.get('content-length') || 0);
+  const reader = res.body.getReader();
+  const chunks = []; let off = 0;
+  try {
+    for (;;) {
+      clearTimeout(timer); timer = setTimeout(function () { c.abort(); }, idleMs);
+      const r = await reader.read();
+      if (r.done) break;
+      chunks.push(r.value); off += r.value.length;
+      if (onBytes) onBytes(off, len);
+    }
+  } catch (e) { clearTimeout(timer); throw new Error('انقطع (' + Math.round(off / 1048576) + ' ميجا)'); }
+  clearTimeout(timer);
+  const buf = new Uint8Array(off); let o = 0;
+  for (const ch of chunks) { buf.set(ch, o); o += ch.length; }
+  return buf;
+}
+
 async function sha256hex(buf) {
   const h = await crypto.subtle.digest('SHA-256', buf);
   return Array.from(new Uint8Array(h)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
@@ -52,9 +79,22 @@ async function downloadLocalChunks(url, label, part) {
       let lastErr = null;
       for (let attempt = 1; attempt <= 3; attempt++) {
         try {
-          const res = await fetchT(base + p.name, {}, 60000);
-          if (!res.ok) throw new Error('HTTP ' + res.status);
-          bytes = new Uint8Array(await res.arrayBuffer());
+          const t0 = Date.now();
+          let lastTick = 0;
+          bytes = await fetchStream(base + p.name, 30000, function (got, len) {
+            const now = Date.now();
+            if (now - lastTick < 900) return;
+            lastTick = now;
+            const mb = (got / 1048576);
+            const bps = got / Math.max(0.5, (now - t0) / 1000);
+            const doneAll = had + off + got;
+            const left = total - doneAll;
+            const etaMin = bps > 0 ? Math.ceil(left / bps / 60) : 0;
+            say('progress', {
+              msg: 'تنزيل الموديل ' + mb.toFixed(1) + ' من ٨ ميجا (جزء ' + (i + 1) + '/' + man.count + ') · ' + Math.round(bps / 1024) + ' ك.ب/ث · باقي ' + etaMin + ' دقيقة',
+              pct: Math.min(0.88, part + (doneAll / total) * 0.85)
+            });
+          });
           if (bytes.length !== p.size) throw new Error('حجم الجزء ' + bytes.length + ' بدل ' + p.size);
           const h = await sha256hex(bytes);
           if (h !== p.sha256) throw new Error('hash الجزء ' + (i + 1) + ' غلط');
