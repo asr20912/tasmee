@@ -320,6 +320,38 @@ function firstErrorIdx() {
 }
 
 /* ---------------- الإقلاع ---------------- */
+function showUpdateBar() {
+  const b = $('updBar');
+  if (b) b.hidden = false;
+}
+
+function applyUpdate() {
+  const reg = state.swReg;
+  const w = reg && (reg.waiting || reg.installing);
+  state.swReloading = true;
+  if (w) { try { w.postMessage({ type: 'SKIP_WAITING' }); } catch (e) {} }
+  setTimeout(() => { location.reload(); }, 900);
+}
+
+function initSW() {
+  if (!('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.register('./sw.js').then((reg) => {
+    state.swReg = reg;
+    try { reg.update(); } catch (e) {}
+    if (reg.waiting && navigator.serviceWorker.controller) showUpdateBar();
+    reg.addEventListener('updatefound', () => {
+      const nw = reg.installing;
+      if (!nw) return;
+      nw.addEventListener('statechange', () => {
+        if (nw.state === 'installed' && navigator.serviceWorker.controller) showUpdateBar();
+      });
+    });
+  }).catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (state.swReloading) { state.swReloading = false; location.reload(); }
+  });
+}
+
 function hideSplash() {
   const sp = $('splash');
   if (!sp) return;
@@ -579,6 +611,7 @@ function renderTabs() {
       ['قفل الجلسة على الصفحة الحالية', 'lock'],
       ['مستوى الصرامة: ' + ({ tolerant: 'متساهل', normal: 'عادي', strict: 'صارم' }[localStorage.getItem('tasmee.strictness') || 'normal']), 'strict'],
       ['أسلوب التلاوة: ' + (localStorage.getItem('tasmee.style') === 'mujawwad' ? 'مجوّد' : 'مرتّل'), 'style'],
+      ['تحقق من التحديثات', 'checkupd'],
       ['عرض النص المُتعرَّف عليه: ' + (localStorage.getItem('tasmee.showHyp') === '1' ? 'ظاهر' : 'مخفي'), 'hyp'],
       ['حفظ البيانات الصوتية: ' + (localStorage.getItem('tasmee.keepAudio') === '1' ? 'محفوظ' : 'مؤقت'), 'audio'],
       ['القارئ الخارق: ' + (localStorage.getItem('tasmee.superReader') === '1' ? 'مفتوح' : 'مقفول'), 'super'],
@@ -651,6 +684,16 @@ function renderTabs() {
           renderTabs(); return;
         }
         if (k === 'listen') { showScreen('listen'); renderListen(); return; }
+        if (k === 'checkupd') {
+          const reg = state.swReg;
+          if (!reg) { setMic('مفيش تحديث في المتصفح ده'); return; }
+          setMic('بيدوّر على تحديث…');
+          reg.update().then(() => setTimeout(() => {
+            if (reg.waiting || reg.installing) { showUpdateBar(); setMic('فيه تحديث جديد — دوس «تحديث» فوق'); }
+            else setMic('آخر نسخة عندك');
+          }, 1800)).catch(() => setMic('مقدرتش أتحقق من التحديث'));
+          return;
+        }
         if (k === 'hyp') {
           const on = localStorage.getItem('tasmee.showHyp') === '1';
           localStorage.setItem('tasmee.showHyp', on ? '0' : '1');
@@ -2470,6 +2513,11 @@ function bind() {
     if (localStorage.getItem('tasmee.onboarded') !== '1') { showScreen('onboarding'); obShow(0); }
   } catch (e) {}
 })();
+
+if (document.readyState === 'complete' || document.readyState === 'interactive') initSW();
+else window.addEventListener('DOMContentLoaded', initSW);
+const updBtn = document.getElementById('updBtn');
+if (updBtn) updBtn.onclick = applyUpdate;
 
 setTimeout(hideSplash, 1200);
 window.addEventListener('load', () => setTimeout(hideSplash, 600));
