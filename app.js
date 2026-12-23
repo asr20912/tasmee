@@ -167,7 +167,7 @@ const LOC_MAX = 20;
 function locatePage(text) {
   const r = locatePageCalc(text);
   if (window.__log) {
-    window.__log('page', 'تحديد الصفحة: ' + (r.page ? 'صفحة ' + r.page : 'مرفوض (' + (r.reason || '?') + ')') + ' · أفضل ' + (r.best || '-') + ' · تطابق ' + (r.score == null ? '-' : r.score) + '/' + (r.need == null ? '-' : r.need) + ' · كلمات ' + (r.words || 0));
+    window.__log('page', 'matchWords(words=' + (r.words || 0) + ') → ' + (r.page ? 'page=' + r.page + ' score=' + (r.score || 0) + '/' + (r.need || 0) : 'none (' + (r.reason || '?') + ') best=' + (r.best || '-') + ' ' + (r.score || 0) + '/' + (r.need || 0)));
   }
   return r;
 }
@@ -286,7 +286,7 @@ function fitPage() {
 
 /* ---------------- تنقّل ---------------- */
 function showScreen(name) {
-  if (window.__log) window.__log('ui', 'شاشة: ' + name);
+  if (window.__log) window.__log('ui', 'openScreen(name=' + name + ') → ok');
   setTimeout(() => { try { fitSheet(); } catch (e) {} }, 30);
   setTimeout(() => { try { placeDbg(); } catch (e) {} }, 60);
   // أول تشغيل: مفيش الرئيسية قبل الإقلاع
@@ -457,12 +457,12 @@ function renderSurahTab() {
   });
 }
 
-/** سجل الأعطال التقني */
+/** سجل العمليات */
 function renderTechLog() {
   const list = (window.__logRead ? window.__logRead() : []).slice().reverse();
   const box = $('techList');
   const errN = window.__logErrCount ? window.__logErrCount() : 0;
-  if ($('techCount')) $('techCount').textContent = list.length ? ar(list.length) + ' حدث مسجّل · ' + ar(errN) + ' خطأ (الأحدث فوق)' : 'مفيش أحداث مسجلة';
+  if ($('techCount')) $('techCount').textContent = list.length ? ar(list.length) + ' عملية مسجّلة (الأحدث فوق)' : 'مفيش عمليات مسجلة';
   if (!box) return;
   box.innerHTML = list.length
     ? list.map((e) => `<div class="techrow${e.e ? ' iserr' : ''}"><span class="lgk k-${e.k}">${e.k}</span><span class="tm">${e.m}${e.x ? '<br><span style="opacity:.6">' + e.x + '</span>' : ''}</span><span class="tt">${e.ms == null ? '' : ar(e.ms) + 'ms'}</span></div>`).join('')
@@ -491,7 +491,7 @@ async function ensureMushafBundle() {
   if (mushafBundle.busy) return;
   mushafBundle.busy = true;
   const t0 = Date.now();
-  if (window.__log) window.__log('data', 'بدء تحميل حزمة المصحف');
+  if (window.__log) window.__log('data', 'downloadMushaf() → start');
   let cache = null;
   try { cache = await caches.open(MUSHAF_CACHE); } catch (e) { cache = null; }
   let files = [];
@@ -530,7 +530,7 @@ async function ensureMushafBundle() {
   await Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]);
   mushafBundle.ready = failed === 0;
   mushafBundle.busy = false;
-  if (window.__log) window.__log('data', 'حزمة المصحف: ' + done + ' ملف، فشل ' + failed + ' في ' + Math.round((Date.now() - t0) / 1000) + 'ث');
+  if (window.__log) window.__log('data', 'downloadMushaf(files=' + done + ', failed=' + failed + ') → ' + Math.round((Date.now() - t0) / 1000) + 's');
   paintBoot();
   if (mushafBundle.ready) {
     try { localStorage.setItem('tasmee.mushafBundle', '1'); } catch (e) {}
@@ -557,7 +557,7 @@ function auditImages(where) {
         if (window.__log) window.__log('ui', 'صورة مش بتحمّل: ' + (im.currentSrc || im.src || '?').slice(-70) + ' (' + where + ')', '', true);
       }
     }
-    if (window.__log) window.__log('ui', 'فحص الصور (' + where + '): ' + imgs.length + ' صورة، فاشلة ' + bad);
+    if (window.__log) window.__log('ui', 'checkImages(where=' + where + ', total=' + imgs.length + ') → failed=' + bad);
     return bad;
   } catch (e) { return 0; }
 }
@@ -765,7 +765,7 @@ function renderTabs() {
       ['أسلوب التلاوة: ' + (localStorage.getItem('tasmee.style') === 'mujawwad' ? 'مجوّد' : 'مرتّل'), 'style'],
       ['تحقق من التحديثات', 'checkupd'],
       ['عرض النص المُتعرَّف عليه: ' + (localStorage.getItem('tasmee.showHyp') === '1' ? 'ظاهر' : 'مخفي'), 'hyp'],
-      ['سجل الأعطال (تقني) — ' + ar((window.__logRead ? window.__logRead() : []).length) + ' حدث', 'techlog'],
+      ['سجل العمليات — ' + ar((window.__logRead ? window.__logRead() : []).length) + ' عملية', 'techlog'],
       ['حفظ البيانات الصوتية: ' + (localStorage.getItem('tasmee.keepAudio') === '1' ? 'محفوظ' : 'مؤقت'), 'audio'],
       ['القارئ الخارق: ' + (localStorage.getItem('tasmee.superReader') === '1' ? 'مفتوح' : 'مقفول'), 'super'],
       ['جلسات الاستماع', 'listen'],
@@ -1159,10 +1159,10 @@ function attachWorker(w) {
     if (m.type === 'retry') {
       const st = $('bootModelState');
       if (st) st.textContent = 'التنزيل واقف — بيعيد المحاولة (' + ar(m.attempt || 1) + '/٣)';
-      if (window.__log) window.__log('model', 'إعادة محاولة الجزء ' + (m.part || '?') + '/' + (m.of || '?') + ' — محاولة ' + (m.attempt || '?') + '/٣', m.msg || '', true);
+      if (window.__log) window.__log('model', 'retry(downloadModel, part=' + (m.part || '?') + '/' + (m.of || '?') + ', attempt=' + (m.attempt || '?') + ') → ' + (m.msg || 'retrying'), '', true);
       return;
     }
-    if (m.type === 'ready') { state.modelInfo = { ms: m.modelMs, bytes: m.modelBytes, fromCache: m.fromCache }; if (window.__log) window.__log('model', 'الموديل جاهز في ' + Math.round(m.modelMs || 0) + 'ms' + (m.fromCache ? ' (من الكاش)' : ' (تنزيل جديد)')); }
+    if (m.type === 'ready') { state.modelInfo = { ms: m.modelMs, bytes: m.modelBytes, fromCache: m.fromCache }; if (window.__log) window.__log('model', 'modelReady(ms=' + Math.round(m.modelMs || 0) + ', fromCache=' + !!m.fromCache + ') → ok'); }
     if (m.type === 'quota') { if (window.__log) window.__log('model', 'مساحة التخزين مش كفاية: ' + (m.msg || '')); setMic('مساحة التخزين مش كفاية — مسحنا كاش قديم'); return; }
     if (m.type === 'ready') {
       workerReady = true; state.ready = true; tmark('model');
@@ -1374,7 +1374,7 @@ async function initModel() {
       if (navigator.storage && navigator.storage.persist) state.persisted = await navigator.storage.persist();
     } catch (e) {}
     const p = await modelCacheProbe();
-    if (window.__log) window.__log('model', 'فحص الكاش: ' + p.state + ' · ' + Math.round(p.bytes / 1048576) + ' ميجا · ' + p.cache);
+    if (window.__log) window.__log('model', 'probeModelCache() → ' + p.state + ' (' + Math.round(p.bytes / 1048576) + 'MB, ' + p.cache + ')');
     if (p.state === 'ok') {
       state.modelFromCache = true;
       if (st) st.textContent = 'بيفتح من الجهاز…';
@@ -1492,6 +1492,7 @@ function openPage(n) {
   state.showMissing = false;
   showScreen('session');
   renderPage();
+  if (window.__log) window.__log('page', 'openPage(page=' + state.page + ') → ok');
 }
 
 function setSheetDrag(dx, animate) {
@@ -2258,9 +2259,9 @@ function recompute(res) {
   if (window.__log && res.words) {
     let red = 0, yel = 0;
     for (const w of res.words) { if (w.status === 'wrong' || w.status === 'bad') red++; else if (w.status === 'review' || w.status === 'missing') yel++; }
-    window.__log('match', 'تلوين صفحة ' + (state.page || '-') + ': ' + res.words.length + ' كلمة — صح ' + res.ok + '، أحمر ' + red + '، أصفر ' + yel);
+    window.__log('match', 'paintWords(page=' + (state.page || '-') + ', plain=' + res.ok + ', red=' + red + ', yellow=' + yel + ') → ok');
     for (const w of res.words) {
-      if (w.status === 'wrong' || w.status === 'bad') window.__log('match', 'أحمر: «' + String(w.text || '').slice(0, 26) + '» سمع «' + String(w.heard || '').slice(0, 26) + '»');
+      if (w.status === 'wrong' || w.status === 'bad') window.__log('match', 'colorWord(red) «' + String(w.text || '').slice(0, 26) + '» heard=«' + String(w.heard || '').slice(0, 26) + '»');
     }
   }
 }
