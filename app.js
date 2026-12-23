@@ -309,6 +309,10 @@ function obBind() {
 /* ---------------- تابات ترتيل الأربعة ---------------- */
 function goalsData() { try { return JSON.parse(localStorage.getItem('tasmee.goals') || '[]'); } catch (e) { return []; } }
 function saveGoals(g) { localStorage.setItem('tasmee.goals', JSON.stringify(g)); }
+function showEduTip() {
+  if (localStorage.getItem('tasmee.eduShown') === '1') return;
+  const t = $('eduTip'); if (t) t.hidden = false;
+}
 
 function renderTabs() {
   // اللوحة
@@ -377,6 +381,8 @@ function renderTabs() {
       ['جلسات قابلة للتكملة', 'resume'],
       ['قفل الجلسة على الصفحة الحالية', 'lock'],
       ['مستوى الصرامة: ' + ({ tolerant: 'متساهل', normal: 'عادي', strict: 'صارم' }[localStorage.getItem('tasmee.strictness') || 'normal']), 'strict'],
+      ['أسلوب التلاوة: ' + (localStorage.getItem('tasmee.style') === 'mujawwad' ? 'مجوّد' : 'مرتّل'), 'style'],
+      ['تسجيل الصوت: ' + (localStorage.getItem('tasmee.keepAudio') === '1' ? 'محفوظ' : 'مؤقت'), 'audio'],
       ['الإشعارات', 'notify'],
       ['اللغة: العربية', 'lang'],
       ['سرعة التلاوة: ' + (localStorage.getItem('tasmee.rate') || '١') + '×', 'rate'],
@@ -396,6 +402,15 @@ function renderTabs() {
           const order = ['tolerant', 'normal', 'strict'];
           const cur = localStorage.getItem('tasmee.strictness') || 'normal';
           localStorage.setItem('tasmee.strictness', order[(order.indexOf(cur) + 1) % 3]);
+          renderTabs(); return;
+        }
+        if (k === 'style') {
+          localStorage.setItem('tasmee.style', localStorage.getItem('tasmee.style') === 'mujawwad' ? 'murattal' : 'mujawwad');
+          renderTabs(); return;
+        }
+        if (k === 'audio') {
+          const cur = localStorage.getItem('tasmee.keepAudio') === '1';
+          localStorage.setItem('tasmee.keepAudio', cur ? '0' : '1');
           renderTabs(); return;
         }
         if (k === 'notify') {
@@ -1856,14 +1871,18 @@ function bind() {
   $('drSaved').onclick = () => { closeDrawer(); renderSaved(); };
   $('nextPageBtn').onclick = () => { if (state.page < 604) openPage(state.page + 1); };
   [...document.querySelectorAll('#tabbar .tab-item')].forEach((b) => { b.onclick = () => showTab(b.dataset.tab); });
-  if ($('tabStart')) $('tabStart').onclick = () => { openPage(state.page || 1); showScreen('session'); };
+  if ($('tabStart')) $('tabStart').onclick = () => { openPage(state.page || 1); showScreen('session'); showEduTip(); };
+  if ($('eduOk')) $('eduOk').onclick = () => { const t = $('eduTip'); if (t) t.hidden = true; localStorage.setItem('tasmee.eduShown', '1'); };
+  [...document.querySelectorAll('.ag-freq')].forEach((b) => { b.onclick = () => { document.querySelectorAll('.ag-freq').forEach((x) => x.classList.remove('on')); b.classList.add('on'); }; });
   if ($('surahSearch')) $('surahSearch').oninput = () => renderTabs();
   if ($('addGoalBtn')) $('addGoalBtn').onclick = () => { const f = $('addGoalForm'); f.hidden = !f.hidden; };
   [...document.querySelectorAll('.ag-type')].forEach((b) => { b.onclick = () => { document.querySelectorAll('.ag-type').forEach((x) => x.classList.remove('on')); b.classList.add('on'); }; });
   if ($('agSave')) $('agSave').onclick = () => {
     const type = (document.querySelector('.ag-type.on') || {}).dataset ? document.querySelector('.ag-type.on').dataset.type : 'review';
     const from = Number($('agFrom').value) || 1, to = Number($('agTo').value) || from, perDay = Number($('agPerDay').value) || 1;
-    const arr = goalsData(); arr.push({ type, from, to, perDay, at: new Date().toISOString() }); saveGoals(arr);
+    const freqEl = document.querySelector('.ag-freq.on');
+    const freq = freqEl ? freqEl.dataset.f : 'daily';
+    const arr = goalsData(); arr.push({ type, from, to, perDay, freq, at: new Date().toISOString() }); saveGoals(arr);
     $('addGoalForm').hidden = true; renderTabs();
   };
   $('stage').addEventListener('scroll', () => {
