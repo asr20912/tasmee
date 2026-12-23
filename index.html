@@ -10,8 +10,14 @@
 <body>
 
 <header class="topbar">
-  <div class="pb-surah" id="pbSurah">المصحف</div>
-  <div class="pb-meta" id="pbMeta">صفحة ١</div>
+  <button class="tb-btn" id="tbMenu" title="القائمة">☰</button>
+  <button class="tb-btn" id="tbSearch" title="بحث">🔍</button>
+  <div class="tb-title">
+    <div class="pb-surah" id="pbSurah">المصحف</div>
+    <div class="pb-meta" id="pbMeta">صفحة ١</div>
+  </div>
+  <button class="tb-btn" id="tbMark" title="علامة مرجع">🔖</button>
+  <button class="tb-btn" id="tbSet" title="الإعدادات">⚙</button>
 </header>
 
 <!-- ===== الرئيسية ===== -->
@@ -50,10 +56,19 @@
     <button id="nextPageBtn" class="btn">كمّل</button>
   </div>
   <div class="rowbtns">
+    <button id="keepBtn" class="btn ghost">استمر في التلاوة</button>
+  </div>
+  <div class="rowbtns">
     <button id="saveBtn" class="btn ghost">حفظ التسميع</button>
     <button id="endBtn" class="btn ghost">إنهاء الجلسة</button>
   </div>
 </section>
+
+<div id="resultBar" class="resultbar" hidden>
+  <span id="rbMistakes">٠ غلطة</span>
+  <span id="rbScore">٠٪</span>
+  <span id="rbStreak">٠ يوم</span>
+</div>
 
 <!-- ===== سجل الأخطاء ===== -->
 <section id="log" class="screen">
@@ -85,13 +100,22 @@
 
 <!-- الشريط السفلي الوحيد -->
 <nav class="bottombar">
-  <button class="bb-btn" id="drawerBtn" title="القايمة">☰</button>
-  <button class="bb-btn" id="mushafBtn">مصحف</button>
-  <button class="bb-btn" id="hideBtn">إخفاء</button>
+  <button class="bb-btn" id="hideBtn" title="إخفاء الآيات">👁</button>
   <button class="bb-arrow" id="prevBtn">‹</button>
   <button class="bb-arrow" id="nextBtn">›</button>
   <button class="mic-fab" id="bigMic"><span></span></button>
 </nav>
+
+<div id="modeMenu" class="modemenu" hidden>
+  <button class="mode-item" data-mode="test">اختبار</button>
+  <button class="mode-item" data-mode="recite">رتّل</button>
+  <button class="mode-item" data-mode="listen">استمع</button>
+</div>
+
+<div id="pauseBar" class="pausebar" hidden>
+  <button id="pauseStop" class="pb-btn stop">إيقاف</button>
+  <button id="pausePlay" class="pb-btn play">متابعة</button>
+</div>
 
 <!-- نافذة الكلمة -->
 <div id="pop" class="pop" hidden>
