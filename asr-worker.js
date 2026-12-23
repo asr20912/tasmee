@@ -21,6 +21,69 @@ function fetchT(url, opts, ms) {
   });
 }
 
+
+async function sha256hex(buf) {
+  const h = await crypto.subtle.digest('SHA-256', buf);
+  return Array.from(new Uint8Array(h)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+}
+
+// تنزيل الموديل من نفس هوست التطبيق — ١٦ جزء + تحقق hash لكل جزء + استكمال
+async function downloadLocalChunks(url, label, part) {
+  const base = new URL('model/', self.location.href).href;
+  const manRes = await fetchT(base + 'model_manifest.json', {}, 20000);
+  if (!manRes.ok) throw new Error('manifest HTTP ' + manRes.status);
+  const man = await manRes.json();
+  const total = man.total;
+  let had = 0;
+  const out = new Uint8Array(total);
+  say('log', { kind: 'model', msg: 'downloadModel(local, parts=' + man.count + ', size=' + Math.round(total / 1048576) + 'MB) → start' });
+  for (let i = 0; i < man.count; i++) {
+    const p = man.parts[i];
+    const off = i * man.chunk;
+    const ck = url + '?tasmee_local=' + p.name;
+    let bytes = null;
+    if (cache) {
+      const hit = await cache.match(ck, { ignoreVary: true });
+      if (hit) { try { bytes = new Uint8Array(await hit.arrayBuffer()); } catch (e) { bytes = null; } }
+      if (bytes && bytes.length !== p.size) bytes = null;
+    }
+    if (bytes) had += bytes.length;
+    else {
+      let lastErr = null;
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          const res = await fetchT(base + p.name, {}, 60000);
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          bytes = new Uint8Array(await res.arrayBuffer());
+          if (bytes.length !== p.size) throw new Error('حجم الجزء ' + bytes.length + ' بدل ' + p.size);
+          const h = await sha256hex(bytes);
+          if (h !== p.sha256) throw new Error('hash الجزء ' + (i + 1) + ' غلط');
+          lastErr = null;
+          break;
+        } catch (e) {
+          lastErr = e;
+          say('log', { kind: 'model', msg: 'fail(part ' + (i + 1) + '/' + man.count + ', attempt=' + attempt + ') → ' + (e && e.message || e) });
+          say('retry', { attempt: attempt, part: i + 1, of: man.count, msg: (e && e.message) || String(e) });
+          if (attempt < 3) await new Promise(function (r) { setTimeout(r, attempt * 1200); });
+        }
+      }
+      if (lastErr) throw lastErr;
+      if (cache) { try { await cache.put(ck, new Response(bytes.slice(0), { headers: { 'Content-Type': 'application/octet-stream' } })); } catch (e) {} }
+    }
+    out.set(bytes.subarray(0, Math.min(bytes.length, total - off)), off);
+    const gotMb = Math.round((off + bytes.length) / 1048576);
+    if (i === 0 || i === man.count - 1 || (i + 1) % 4 === 0) say('log', { kind: 'model', msg: 'downloadModel(local part=' + (i + 1) + '/' + man.count + ') → ' + gotMb + 'MB' });
+    say('progress', { msg: 'تنزيل الموديل ' + gotMb + ' من ١٢٦ ميجا' + (had ? ' (بيكمّل)' : ''), pct: Math.min(0.88, part + ((off + bytes.length) / total) * 0.85) });
+  }
+  modelBytes += total;
+  if (cache) {
+    try { await cache.put(url, new Response(out.slice(0), { headers: { 'Content-Type': 'application/octet-stream' } })); } catch (e) {}
+    for (let i = 0; i < man.count; i++) { try { await cache.delete(url + '?tasmee_local=' + man.parts[i].name); } catch (e) {} }
+  }
+  say('progress', { msg: 'الموديل اتنزّل كامل', pct: part + 0.85 });
+  return out;
+}
+
 async function fetchCached(url, label, part, expect) {
   let cache = null;
   try { cache = await caches.open(MODEL_CACHE); } catch (e) { cache = null; }
@@ -60,7 +123,12 @@ async function fetchCached(url, label, part, expect) {
   const CHUNK = 4 * 1024 * 1024;
   let total = 0;
   try {
-    const probe = await fetchT(url, { headers: { Range: 'bytes=0-0' } }, 15000);
+    if (url.indexOf('model.int8.onnx') >= 0 && !fetchCached._localTried) {
+    fetchCached._localTried = true;
+    try { return await downloadLocalChunks(url, label, part); }
+    catch (e) { say('log', { kind: 'model', msg: 'fail(downloadLocal) → ' + (e && e.message || e) + ' — بنجرّب HuggingFace' }); }
+  }
+  const probe = await fetchT(url, { headers: { Range: 'bytes=0-0' } }, 15000);
     if (probe.status === 206) {
       const cr = probe.headers.get('content-range') || '';
       const m = cr.match(/\/(\d+)/);
