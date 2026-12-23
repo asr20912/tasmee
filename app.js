@@ -266,6 +266,13 @@ function renderTabs() {
          <div class="goal-sub">تبقَّت ${ar(Math.max(0, goal.perDay - done))} صفحة اليوم</div>`
       : '<div class="goal-head">مفيش هدف لسه</div><div class="goal-sub">أضف هدفًا من تاب نشاط</div>';
   }
+  let resume = null;
+  try { resume = JSON.parse(localStorage.getItem('tasmee.resume') || 'null'); } catch (e) { resume = null; }
+  if (resume && resume.page && $('tabGoalCard')) {
+    $('tabGoalCard').innerHTML += `<button class="btn-primary" id="resumeBtn" style="margin-top:10px">كمّل من حيث وقفت — صفحة ${ar(resume.page)}</button>`;
+    const rb = $('resumeBtn');
+    if (rb) rb.onclick = () => { openPage(resume.page); showScreen('session'); };
+  }
   if ($('tabStreak')) {
     $('tabStreak').innerHTML = `<div class="goal-head">${ar(streak)} يوم</div>
       <div class="goal-sub">خاصية المداومة تظهر لك عدد الأيام المتتالية التي تقرأ أو تتلو فيها القرآن</div>`;
@@ -683,6 +690,7 @@ function wavBlob(audio, from, to) {
 
 /* ---------------- الصفحة ---------------- */
 function openPage(n) {
+  state.pageTurnAt = Date.now(); state.liveIdx = null; state.liveWords = 0;
   if (!n || !state.mushaf[String(n)]) return;
   state.page = Number(n);
   state.results = {};
@@ -754,6 +762,14 @@ function paintMarks() {
   win.applyMarks(marks);
 }
 
+state.resumable = localStorage.getItem('tasmee.resumable') !== '0';
+state.lockPage = localStorage.getItem('tasmee.lockPage') === '1';
+
+function saveResume() {
+  if (!state.resumable || !state.page) return;
+  localStorage.setItem('tasmee.resume', JSON.stringify({ page: state.page, at: new Date().toISOString(), idx: state.liveIdx || 0 }));
+}
+
 function setMode(m) {
   state.mode = m;
   const b = $('bigMic');
@@ -780,6 +796,7 @@ async function playPage() {
 
 /* ---------------- التسجيل ---------------- */
 async function startRec(locate = false) {
+  saveResume();
   if (!state.ready) { state.pendingRec = true; setMic(`الموديل لسه بينزل ${ar(state.modelPct || 0)}٪ — هبدأ لوحدي أول ما يخلص`); return; }
   state.locate = locate;
   state.paused = false;
@@ -947,6 +964,14 @@ async function locateTick() {
       }
     }
     state.lastLocate = loc;
+    if (loc.page && state.lockPage && state.page && loc.page !== state.page) {
+      // قفل الجلسة على الصفحة الحالية: نتجاهل الانتقال ونكمل على نفس الصفحة
+      state.locate = false;
+      clearInterval(state.locateTimer); state.locateTimer = null;
+      setMic('');
+      state.liveTimer = setInterval(alignTick, 4000);
+      return;
+    }
     if (loc.page) {
       state.locate = false;
       clearInterval(state.locateTimer); state.locateTimer = null;
@@ -1041,13 +1066,15 @@ async function liveTick() {
   }
 }
 
+let scrollAnim = null;
 function autoScrollToLive() {
   const stage = $('stage');
   if (!stage) return;
-  if (Date.now() - (state.userScrollAt || 0) < 3000) return;
+  // حماية: ثانية كاملة مفيش تمرير تلقائي بعد قلب الصفحة
+  if (Date.now() - (state.pageTurnAt || 0) < 1000) return;
   const lw = pageWords(state.page);
-  const loc = (typeof state.liveIdx === 'number' && lw[state.liveIdx]) ? lw[state.liveIdx].loc : null;
-  if (!loc) return;
+  if (typeof state.liveIdx !== 'number' || !lw[state.liveIdx]) return;
+  const loc = lw[state.liveIdx].loc;
   const frame = $('mushaf');
   let r = null;
   try {
@@ -1058,8 +1085,21 @@ function autoScrollToLive() {
   const f = frame.getBoundingClientRect();
   const k = state.sheetScale || 1;
   const wordTop = stage.scrollTop + (f.top - stage.getBoundingClientRect().top) + r.top * k;
-  const target = Math.max(0, wordTop - stage.clientHeight * 0.3);
-  stage.scrollTop = target;
+  // ١٧٪ من المساحة الحرة تحت الهيدر (أو نص الشاشة في وضع الاختبار)
+  const H = 48 * (stage.clientWidth / 375), F = 80 * (stage.clientWidth / 375);
+  const free = stage.clientHeight - H - F;
+  const anchorY = state.mode === 'test' ? stage.clientHeight / 2 : H + Math.round(free * 0.17);
+  const target = Math.max(0, wordTop - anchorY);
+  if (Math.abs(target - stage.scrollTop) < 2) return;
+  if (scrollAnim) cancelAnimationFrame(scrollAnim);
+  const from = stage.scrollTop, t0 = performance.now(), dur = 220;
+  const step = (now) => {
+    const p = Math.min(1, (now - t0) / dur);
+    const e = 1 - Math.pow(1 - p, 3);
+    stage.scrollTop = from + (target - from) * e;
+    if (p < 1) scrollAnim = requestAnimationFrame(step); else scrollAnim = null;
+  };
+  scrollAnim = requestAnimationFrame(step);
 }
 
 function paintLive() { paintMarks(); autoScrollToLive(); }
@@ -1576,6 +1616,7 @@ function renderLog() {
 
 /* ---------------- النتيجة ---------------- */
 function endSession() {
+  saveResume();
   let total = 0, ok = 0, bad = 0, review = 0;
   const items = [];
   for (const k of Object.keys(state.results)) {
