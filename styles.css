@@ -462,11 +462,9 @@ body.ob-mode .topbar, body.ob-mode .bottombar, body.ob-mode .tabbar { display: n
 .wm-meta { white-space: normal; word-break: break-word; }
 .tag { padding: 6px 12px; }
 
-/* سطر «سمعت:» — تحت الصفحة، فوق الشريط السفلي، من غير ما ياخد مساحة من الصفحة */
-#session.dbg-on { padding-bottom: calc(80px * var(--su) + var(--dbg-h, 0px)); }
+/* سطر «سمعت:» — تحت الصفحة، فوق الشريط السفلي مباشرة (الموضع بالبكسل من JS) */
 .dbgtext {
-  position: absolute; left: 8px; right: 8px;
-  bottom: calc(80px * var(--su) + 32px);
+  position: absolute; left: 8px; right: 8px; bottom: 96px;
   z-index: 9; font-size: 11px; line-height: 1.5; color: var(--muted);
   background: rgba(0,0,0,.72); border: 1px solid var(--line); border-radius: 8px;
   padding: 3px 8px; pointer-events: none;
