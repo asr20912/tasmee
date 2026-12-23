@@ -431,71 +431,50 @@ function openPage(n) {
 function renderPage() {
   const n = state.page;
   const pg = state.mushaf[String(n)] || { lines: [] };
-  const box = $('mushaf');
-  box.innerHTML = '';
-  const res = state.results[n];
+  const frame = $('mushaf');
   const words = pageWords(n);
-  let wi = 0;
-
-  for (const line of pg.lines) {
-    const div = document.createElement('div');
-    if (line.t === 's') {
-      div.className = 'mline surah';
-      const sn = String((words[wi] && words[wi].loc) ? words[wi].loc.split(':')[0] : '');
-      const glyph = state.bands && state.bands[sn];
-      if (glyph) {
-        const band = document.createElement('span');
-        band.className = 'band';
-        band.textContent = glyph;
-        div.appendChild(band);
-      } else {
-        div.textContent = line.name;
-      }
-    } else if (line.t === 'b') {
-      div.className = 'mline basmala';
-      div.textContent = 'بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ';
-    } else {
-      div.className = 'mline';
-      for (const [loc, raw, glyph] of line.w) {
-        const w = words[wi];
-        const span = document.createElement('span');
-        span.className = 'w';
-        span.dataset.loc = loc;
-        span.textContent = glyph || (w ? w.text : raw);
-        if (res && w) {
-          const r = res.words[wi];
-          if (r) {
-            span.className = 'w ' + (r.status === 'ok' ? 'ok' : r.status === 'review' ? 'miss' : 'bad');
-            if (r.status !== 'ok') { span.classList.add('flagged'); span.onclick = () => openPop(wi); }
-          }
-        }
-        if (w && w.num && !glyph) {
-          const num = document.createElement('span');
-          num.className = 'aynum';
-          num.textContent = ar(w.num);
-          span.appendChild(num);
-        }
-        div.appendChild(span);
-        wi++;
-      }
-    }
-    box.appendChild(div);
+  const want = 'madani/index.html?p=' + n;
+  if (frame.getAttribute('src') !== want) {
+    frame.onload = () => {
+      try {
+        const w = frame.contentWindow;
+        if (w && w.setDark) w.setDark(document.documentElement.dataset.theme === 'night');
+      } catch (e) {}
+      paintMarks(); fitSheet();
+    };
+    frame.setAttribute('src', want);
   }
-
-  box.classList.toggle('hide-verses', state.hideVerses);
-  $('hideBtn').classList.toggle('on', state.hideVerses);
-  $('hideBtn').textContent = state.hideVerses ? 'إظهار الآيات' : 'إخفاء الآيات';
   const surahNums = [...new Set(words.map((w) => Number(w.loc.split(':')[0])))];
   const surahs = surahNums.map((s) => (state.quran.chapters[s - 1] || [0, ''])[1]);
   $('pbSurah').textContent = surahs.length ? surahs.join(' – ') : (pg.surah || '');
-  box.style.setProperty('--rows', String(Math.max(pg.lines.length, 1)));
-  fitPage();
-  fitSheet();
-  ensurePageFont(n).then((f) => { if (f) { box.style.setProperty('--page-font', `'${f}'`); fitPage(); fitSheet(); } });
   $('pbMeta').textContent = `صفحة ${ar(n)} · الجزء ${ar(pg.juz || '')} · الحزب ${ar(pg.hizb || '')}`;
   setMic(state.ready ? 'اضغط المايك واقرأ' : `بيحمّل الموديل ${ar(state.modelPct || 0)}٪…`);
   const first = words[0] ? words[0].loc.split(':').map(Number) : null;
   $('reciterAudio').src = first ? reciterUrl(first[0], first[1]) : '';
+  fitSheet();
+  setTimeout(paintMarks, 300);
+  setTimeout(paintMarks, 1200);
+}
+
+function paintMarks() {
+  const frame = $('mushaf');
+  let win = null;
+  try { win = frame.contentWindow; } catch (e) { win = null; }
+  if (!win || !win.applyMarks) return;
+  const marks = [];
+  const words = pageWords(state.page);
+  const res = state.results[state.page];
+  const live = state.liveWords || 0;
+  for (let i = 0; i < words.length; i++) {
+    if (res && res.words[i]) {
+      const st = res.words[i].status;
+      if (st && st !== 'ok') marks.push({ loc: words[i].loc, status: st === 'review' ? 'miss' : 'bad' });
+      else if (st === 'ok') marks.push({ loc: words[i].loc, status: 'ok' });
+    } else if (i < live) {
+      marks.push({ loc: words[i].loc, status: 'live' });
+    }
+  }
+  win.applyMarks(marks);
 }
 
 /* ---------------- التسجيل ---------------- */
@@ -537,7 +516,7 @@ async function startRec(locate = false) {
     if (!locate) state.liveTimer = setInterval(liveTick, 5000);
 
     let speech = 0, silence = 0, started = false;
-    const maxMs = locate ? 9000 : MAX_TAKE * 1000;
+    const maxMs = locate ? 3000 : MAX_TAKE * 1000;
     const data = new Float32Array(analyser.fftSize);
     const tick = () => {
       if (!state.rec) return;
@@ -632,18 +611,7 @@ async function liveTick() {
   }
 }
 
-function paintLive() {
-  const spans = $('mushaf').querySelectorAll('.w');
-  const n = state.liveWords || 0;
-  spans.forEach((s, i) => {
-    if (i < n) s.classList.add('read');
-    else s.classList.remove('read');
-  });
-  if (n) {
-    const el = spans[n - 1];
-    if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }
-}
+function paintLive() { paintMarks(); }
 
 function stopRec() {
   if (!state.rec) return;
