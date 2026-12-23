@@ -1,0 +1,116 @@
+/* تسميع — service worker
+   - كاش التطبيق مسمّى بتاريخ النسخة
+   - كاش الموديل tasmee-model-v1 ثابت ومبيتمسحش أبدًا
+   - كل المسارات نسبية لـ self.registration.scope (يشتغل على الجذر وعلى /tasmee/) */
+const SCOPE = self.registration.scope;
+const VERSION = '2026-12-23';
+const APP_CACHE = 'tasmee-app-' + VERSION;
+const MODEL_CACHE = 'tasmee-model-v1';
+
+const PRECACHE = [
+  './',
+  './index.html',
+  './styles.css',
+  './app.js',
+  './norm.js',
+  './asr.js',
+  './asr-worker.js',
+  './asr-classic.js',
+  './ctc.js',
+  './manifest.webmanifest',
+  './bismillah.woff2',
+  './surah-header.woff2',
+  './mushaf.json',
+  './pages.json',
+  './quran.json',
+  './surah_bands.json',
+  './fonts/Amiri-Regular.ttf',
+  './fonts/Cairo.ttf',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './icons/icon-512-maskable.png',
+  './icons/apple-touch-icon.png',
+  './madani/index.html',
+  './madani/quran_pages.json',
+  './vendor/ort/ort.min.js'
+];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil((async () => {
+    const cache = await caches.open(APP_CACHE);
+    await Promise.all(PRECACHE.map(async (p) => {
+      try { await cache.add(new Request(new URL(p, SCOPE).href, { cache: 'reload' })); } catch (err) { /* أصل مش موجود؟ كمّل */ }
+    }));
+    self.skipWaiting();
+  })());
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil((async () => {
+    const names = await caches.keys();
+    await Promise.all(names.map((n) => {
+      if (n === APP_CACHE) return null;
+      if (n.startsWith('tasmee-model-')) return null; // كاش الموديل عمره ما يتمسح
+      if (n.startsWith('tasmee-app-')) return caches.delete(n);
+      return null;
+    }));
+    await self.clients.claim();
+  })());
+});
+
+const ASSET_RE = /\.(?:html|css|js|json|woff2?|ttf|png|svg|webmanifest)$/i;
+
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+
+  // الموديل: كاش ثابت أولًا، ومتحطّش في كاش التطبيق
+  if (url.hostname === 'huggingface.co' || /\.onnx$/i.test(url.pathname)) {
+    e.respondWith((async () => {
+      const cache = await caches.open(MODEL_CACHE);
+      const hit = await cache.match(req.url);
+      if (hit) return hit;
+      const res = await fetch(req);
+      if (res && res.ok) { try { await cache.put(req.url, res.clone()); } catch (err) {} }
+      return res;
+    })());
+    return;
+  }
+
+  const sameOrigin = url.origin === self.location.origin;
+  const inScope = sameOrigin && url.href.startsWith(SCOPE);
+
+  // خطوط صفحات المصحف (CDN) — كاش أولًا
+  if (/\.woff2?$/i.test(url.pathname)) {
+    e.respondWith((async () => {
+      const cache = await caches.open(APP_CACHE);
+      const hit = await cache.match(req);
+      if (hit) return hit;
+      try {
+        const res = await fetch(req);
+        if (res && res.ok) { try { await cache.put(req, res.clone()); } catch (err) {} }
+        return res;
+      } catch (err) {
+        return new Response('', { status: 504 });
+      }
+    })());
+    return;
+  }
+
+  if (!inScope || !ASSET_RE.test(url.pathname)) return; // صوت/تعرّف/غيرها: نت عادي بدون كاش
+
+  e.respondWith((async () => {
+    const cache = await caches.open(APP_CACHE);
+    const hit = await cache.match(req);
+    if (hit) return hit;
+    try {
+      const res = await fetch(req);
+      if (res && res.ok) { try { await cache.put(req, res.clone()); } catch (err) {} }
+      return res;
+    } catch (err) {
+      const fallback = await cache.match(new URL('./index.html', SCOPE).href);
+      return fallback || new Response('', { status: 504 });
+    }
+  })());
+});
