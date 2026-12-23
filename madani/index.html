@@ -159,22 +159,12 @@
       width: 0; height: 0;
       vertical-align: baseline;
     }
-    /* التمييز بخلفية/خط تحت الكلمة فقط — حروف المصحف تفضل بلونها */
-    .word.tm-bad {
-      background: rgba(251, 146, 60, 0.20);
-      box-shadow: inset 0 -0.06em 0 rgba(251, 146, 60, 0.55);
-      border-radius: 0.14em;
-    }
-    .word.tm-miss {
-      background: rgba(212, 175, 55, 0.16);
-      box-shadow: inset 0 -0.06em 0 rgba(212, 175, 55, 0.5);
-      border-radius: 0.14em;
-    }
-    .word.tm-live {
-      background: rgba(45, 212, 191, 0.22);
-      box-shadow: inset 0 -0.06em 0 rgba(45, 212, 191, 0.7);
-      border-radius: 0.14em;
-    }
+    /* تلوين الحروف نفسها زي ترتيل: أحمر غلط، أخضر صح، أصفر تشكيل، بني للمراجعة. */
+    .word.tm-ok { color: #3fb950; }
+    .word.tm-bad { color: #f85149; }
+    .word.tm-miss { color: #d29922; }
+    .word.tm-tashkeel { color: #e3b341; }
+    .word.tm-live { color: #3fb950; box-shadow: inset 0 -0.055em 0 rgba(63, 185, 80, 0.85); }
   </style>
 </head>
 
@@ -454,7 +444,7 @@
 
     window.applyMarks = function (marks) {
       var m = window.__wordMap || {};
-      Object.keys(m).forEach(function (loc) { m[loc].classList.remove('tm-ok', 'tm-bad', 'tm-miss', 'tm-live'); });
+      Object.keys(m).forEach(function (loc) { m[loc].classList.remove('tm-ok', 'tm-bad', 'tm-miss', 'tm-live', 'tm-tashkeel'); });
       (marks || []).forEach(function (x) {
         var el = m[x.loc];
         if (el) el.classList.add('tm-' + x.status);
