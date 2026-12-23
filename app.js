@@ -1679,9 +1679,13 @@ function renderPage() {
   const surahNums = [...new Set(words.map((w) => Number(w.loc.split(':')[0])))];
   const chs0 = hasQuran() ? state.quran.chapters : (state.surahsList || []);
   const surahs = surahNums.map((s) => ((chs0[s - 1] || [0, ''])[1] || ''));
-  let title = surahs.length ? surahs.join(' – ') : (pg.surah || '');
-  if (!title && state.pageMeta && state.pageMeta[String(n)] && state.pageMeta[String(n)].surahs) title = state.pageMeta[String(n)].surahs.join(' – ');
-  $('pbSurah').textContent = title || ('صفحة ' + ar(n));
+  let title = '';
+  const metaS = state.pageMeta && state.pageMeta[String(n)] && state.pageMeta[String(n)].surahs;
+  if (metaS && metaS.length) title = metaS.join(' – ');
+  if (!title && surahs.length) title = surahs.filter(Boolean).join(' – ');
+  if (!title && pg.surah) title = pg.surah;
+  if (!title) title = 'صفحة ' + ar(n);
+  $('pbSurah').textContent = title;
   const meta = `صفحة ${ar(n)}` + (pg.juz ? ` | الجزء ${ar(pg.juz)}` : '') + (pg.hizb ? ` | الحزب ${ar(pg.hizb)}` : '');
   $('pbMeta').textContent = meta;
   const _hint = !state.ready && !state.modelStarted;
