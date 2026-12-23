@@ -159,12 +159,21 @@
       width: 0; height: 0;
       vertical-align: baseline;
     }
-    /* قاعدة بلال: أحمر للغلط، أصفر للناقص، الصح بلون النص العادي — مفيش أي لون تاني. */
+    /* قاعدة بلال: أحمر للغلط، أصفر للناقص، الصح بلون النص العادي — مفيش أي لون تاني.
+       قيم ترتيل: colorMistakeWord #F46363 (فاتح) / #CF6679 (غامق)، تسطير متعرج 0.6. */
     .word.tm-ok { color: inherit; }
-    .word.tm-bad { color: #f85149; }
-    .word.tm-miss { color: #d4a017; }
+    .word.tm-bad {
+      color: #F46363;
+      text-decoration: underline wavy #F46363;
+      text-decoration-thickness: 0.06em;
+      text-underline-offset: 0.12em;
+    }
+    .word.tm-miss { color: #F3BF50; }
     .word.tm-tashkeel { color: inherit; }
-    .word.tm-live { color: inherit; box-shadow: inset 0 -0.055em 0 currentColor; }
+    /* الكلمة النشطة: تظليل خلفية زي ترتيل (colorQuranActiveWordHighlight) */
+    .word.tm-live { color: inherit; background: #CCCCCC; border-radius: 0.12em; }
+    .night .word.tm-bad { color: #CF6679; text-decoration-color: #CF6679; }
+    .night .word.tm-live { background: #505050; }
   </style>
 </head>
 
