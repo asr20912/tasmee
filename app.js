@@ -876,12 +876,21 @@ function renderHome() {
   const q = ($('search').value || '').trim();
   list.innerHTML = '';
   const last = Number(localStorage.getItem('tasmee.lastPage') || 0);
-  if (last) {
-    $('continueCard').hidden = false;
+  if (last && state.mushaf[String(last)]) {
     const pg = state.mushaf[String(last)] || {};
-    $('continueText').textContent = `صفحة ${ar(last)} · ${pg.surah || ''}`;
+    const chs = [...new Set(pageWords(last).map((w) => Number(w.loc.split(':')[0])))];
+    const nm = chs.map((x) => (state.quran.chapters[x - 1] || [0, ''])[1]).filter(Boolean).join(' – ');
+    $('continueCard').hidden = false;
+    $('continueText').textContent = `${nm || pg.surah || 'المصحف'} · صفحة ${ar(last)}${pg.juz ? ' · الجزء ' + ar(pg.juz) : ''}`;
+    $('continueGo').textContent = 'ابدأ التسميع';
     $('continueGo').onclick = () => openPage(last);
-  } else $('continueCard').hidden = true;
+  } else {
+    // أول مرة: مفيش موضع سابق — نبدأ من الفاتحة بدل الشرطة
+    $('continueCard').hidden = false;
+    $('continueText').textContent = 'ابدأ من الفاتحة · صفحة ١';
+    $('continueGo').textContent = 'ابدأ من الفاتحة';
+    $('continueGo').onclick = () => openPage(1);
+  }
 
   const addRow = (title, sub, page) => {
     const b = document.createElement('button');
@@ -2604,7 +2613,10 @@ function bind() {
   const last = Number(localStorage.getItem('tasmee.lastPage') || 0);
   openPage(last >= 1 && last <= 604 ? last : 1);
   state.pagePicked = false;
-  initModel();
+  // الموديل يتجهّز في الخلفية بعد أول رسم — مش قبل الصفحة
+  const bootModel = () => { try { initModel(); } catch (e) { console.error(e); } };
+  if (window.requestIdleCallback) requestIdleCallback(bootModel, { timeout: 2000 });
+  else setTimeout(bootModel, 900);
   try {
     if (localStorage.getItem('tasmee.onboarded') !== '1') { showScreen('onboarding'); obShow(0); }
     else showTab('tabDashboard');   // نبدأ على اللوحة بالشريط السفلي (زي ترتيل) — مش جوّه القارئ
@@ -2615,6 +2627,19 @@ if (document.readyState === 'complete' || document.readyState === 'interactive')
 else window.addEventListener('DOMContentLoaded', initSW);
 const updBtn = document.getElementById('updBtn');
 if (updBtn) updBtn.onclick = applyUpdate;
+
+/* أي خطأ غير متوقع يظهر في سطر الحالة + الكونسول بدل ما الشاشة تفضل فاضية */
+function showFatal(where, msg) {
+  try {
+    console.error('[' + where + ']', msg);
+    const line = 'خطأ: ' + where + ' — ' + String(msg).slice(0, 90);
+    if ($('micline')) { $('micline').textContent = line; $('micline').style.color = 'var(--red)'; }
+    const d = $('dbgText');
+    if (d && !d.hidden) d.textContent = line;
+  } catch (e) {}
+}
+window.addEventListener('error', (e) => showFatal('js', (e.message || '') + ' @ ' + ((e.filename || '').split('/').pop() || '') + ':' + (e.lineno || 0)));
+window.addEventListener('unhandledrejection', (e) => showFatal('promise', (e.reason && (e.reason.message || e.reason)) || 'unknown'));
 
 setTimeout(hideSplash, 1200);
 window.addEventListener('load', () => setTimeout(hideSplash, 600));
