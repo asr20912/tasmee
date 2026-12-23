@@ -228,10 +228,24 @@ const SHEET_W = 600, SHEET_H = 840;
 function fitSheet() {
   const stage = $('stage'), sheet = $('sheet');
   if (!stage || !sheet) return;
-  // عرض الصفحة بعرض الشاشة بالكامل، والطول بالسكرول
+  // الصفحة بتترسم بتخطيطها الأصلي ٦٠٠×٨٤٠ وبعدين تتكبّر كوحدة واحدة — تحويل مقياس واحد
   const k = (stage.clientWidth - 8) / SHEET_W;
-  sheet.style.zoom = (k > 0 ? k : 1);
-  state.sheetScale = k;
+  const scale = k > 0 ? k : 1;
+  sheet.style.transform = 'scale(' + scale + ')';
+  sheet.style.transformOrigin = 'top left';
+  sheet.style.position = 'absolute';
+  sheet.style.top = '0';
+  sheet.style.left = Math.max(0, (stage.clientWidth - SHEET_W * scale) / 2) + 'px';
+  sheet.style.margin = '0';
+  let spacer = document.getElementById('sheetSpacer');
+  if (!spacer) {
+    spacer = document.createElement('div');
+    spacer.id = 'sheetSpacer';
+    stage.appendChild(spacer);
+  }
+  spacer.style.height = Math.round(SHEET_H * scale) + 'px';
+  spacer.style.width = '1px';
+  state.sheetScale = scale;
 }
 window.addEventListener('resize', function () { try { fitSheet(); } catch (e) {} });
 
@@ -260,6 +274,7 @@ function fitPage() {
 
 /* ---------------- تنقّل ---------------- */
 function showScreen(name) {
+  setTimeout(() => { try { fitSheet(); } catch (e) {} }, 30);
   // أول تشغيل: مفيش الرئيسية قبل الإقلاع
   try { if (name === 'home' && localStorage.getItem('tasmee.onboarded') !== '1') name = 'onboarding'; } catch (e) {}
   document.body.classList.toggle('ob-mode', name === 'onboarding');
@@ -1215,8 +1230,7 @@ function paintMarks() {
     });
     Object.keys(lastOf).forEach((k2) => { wmap[lastOf[k2].loc].classList.toggle('tm-noaya', !!state.hideAyahMarks); });
   } catch (e) {}
-  const badN = marks.filter((m) => m.status === 'bad').length;
-  if ($('liveCount')) { $('liveCount').hidden = !badN; $('liveCount').textContent = 'أخطاء: ' + ar(badN); }
+  state.badLive = marks.filter((m) => m.status === 'bad').length;
   try {
     const wm = win.__wordMap || {};
     const keys = Object.keys(wm);
@@ -2250,10 +2264,21 @@ function bind() {
     else if (a) { a.play().catch(() => {}); $('plToggle').textContent = '❚❚'; }
   };
   if ($('plClose')) $('plClose').onclick = () => { $('playerBar').hidden = true; try { $('reciterAudio').pause(); } catch (e) {} };
+  window.addEventListener('resize', () => { try { fitSheet(); } catch (e) {} });
   $('wordMenuBack').onclick = () => closeWordMenu();
   window.addEventListener('scroll', placeWordMenu, true);
   window.addEventListener('resize', placeWordMenu);
   setInterval(() => { if (!$('wordMenu').hidden) placeWordMenu(); }, 350);
+  if ($('repBtn')) $('repBtn').onclick = () => { const l = readLog(); l.push({ p: state.page, report: true, at: new Date().toISOString() }); writeLog(l); setMic('تم الإبلاغ عن خطأ الذكاء الاصطناعي'); };
+  if ($('histBtn')) $('histBtn').onclick = () => {
+    const box = $('histBox');
+    if (!box) return;
+    const past = readLog().slice(-12).reverse();
+    box.innerHTML = past.length
+      ? past.map((e) => `<div class="goal-sub">${(e.at || '').slice(0, 10)} — صفحة ${ar(e.p)} · ${e.report ? 'بلاغ' : (e.status === 'ok' ? 'صح' : 'خطأ')}</div>`).join('')
+      : '<div class="goal-sub">مفيش تاريخ لسه</div>';
+    box.hidden = false;
+  };
   if ($('wmReport')) $('wmReport').onclick = () => { const l = readLog(); l.push({ p: state.page, i: wmIdx, loc: wmLoc, report: true, at: new Date().toISOString() }); writeLog(l); setMic('تم الإبلاغ عن خطأ الذكاء الاصطناعي'); closeWordMenu(); };
   if ($('wmHistory')) $('wmHistory').onclick = () => {
     const box = $('wmHist');
