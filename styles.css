@@ -51,7 +51,11 @@ html, body {
 body { display: flex; flex-direction: column; max-width: 560px; margin: 0 auto; }
 
 /* ---------- الشريط العلوي (اسم السورة/الصفحة فقط) ---------- */
-.topbar { text-align: center; padding: 8px 12px 6px; }
+.topbar { display: flex; align-items: center; gap: 6px; padding: 6px 10px 4px; }
+.tb-title { flex: 1; text-align: center; min-width: 0; }
+.tb-btn { background: none; border: 0; color: var(--ink); font-size: 18px; line-height: 1; padding: 8px; border-radius: 10px; opacity: .9; }
+.tb-btn:active { background: var(--panel2); }
+.tb-btn.on { opacity: 1; }
 .pb-surah { font-size: 14px; font-weight: 700; color: var(--accent); }
 .pb-meta { font-size: 11px; color: var(--muted); }
 
@@ -231,3 +235,37 @@ body { display: flex; flex-direction: column; max-width: 560px; margin: 0 auto; 
 .modelbar .t { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
 .bar { height: 5px; background: var(--line); border-radius: 3px; overflow: hidden; }
 .bar-fill { height: 100%; width: 0%; background: var(--accent); transition: width .2s; }
+
+/* قائمة الأوضاع — ضغط مطوّل على زر المايك */
+.modemenu {
+  position: fixed; bottom: 84px; right: 14px; z-index: 40;
+  display: flex; flex-direction: column; gap: 6px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 8px;
+  box-shadow: 0 14px 34px rgba(0,0,0,.55);
+}
+.modemenu[hidden] { display: none; }
+.mode-item {
+  background: var(--panel2); color: var(--ink); border: 1px solid var(--line);
+  border-radius: 12px; padding: 10px 18px; font-family: inherit; font-size: 14px; font-weight: 700;
+}
+.mode-item.on { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+
+/* شريط الوقفة المؤقتة — زي ترتيل: إيقاف + متابعة */
+.pausebar {
+  position: fixed; bottom: 84px; right: 14px; z-index: 41; display: flex; gap: 8px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 8px;
+  box-shadow: 0 14px 34px rgba(0,0,0,.55);
+}
+.pausebar[hidden] { display: none; }
+.pb-btn { border-radius: 12px; padding: 10px 16px; font-family: inherit; font-size: 14px; font-weight: 700; border: 1px solid var(--line); }
+.pb-btn.play { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.pb-btn.stop { background: var(--red-soft); color: var(--red); }
+
+.resultbar {
+  position: fixed; left: 0; right: 0; bottom: 66px; z-index: 25;
+  display: flex; justify-content: space-around; align-items: center;
+  background: var(--panel); border-top: 1px solid var(--line);
+  padding: 8px 10px; font-size: 13px; font-weight: 700; color: var(--ink);
+}
+.resultbar[hidden] { display: none; }
+#rbStreak { color: var(--accent); }
