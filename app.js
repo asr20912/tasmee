@@ -875,6 +875,39 @@ async function check(blob) {
   }
 }
 
+function savedSessions() {
+  try { return JSON.parse(localStorage.getItem('tasmee.sessions') || '[]'); } catch (e) { return []; }
+}
+
+function saveSession() {
+  const res = state.results[state.page];
+  if (!res) { setMic('مفيش نتيجة تحفظها'); return; }
+  recompute(res);
+  const items = savedSessions();
+  items.push({
+    at: new Date().toISOString(), page: state.page,
+    surah: (state.mushaf[String(state.page)] || {}).surah || '',
+    total: res.total, ok: res.ok, bad: res.bad, review: res.review, mastery: res.mastery,
+    words: res.words.filter((w) => w.status !== 'ok').map((w) => ({ t: w.text, s: w.status })),
+  });
+  localStorage.setItem('tasmee.sessions', JSON.stringify(items.slice(-200)));
+  setMic('اتحفظ في المتصفح. عندك ' + ar(items.length) + ' تسميع محفوظ.');
+}
+
+function renderSaved() {
+  showScreen('log');
+  $('logList').innerHTML = '';
+  const items = savedSessions().slice().reverse();
+  if (!items.length) { $('logList').innerHTML = '<div class="card" style="text-align:center">مفيش تسميع محفوظ لسه.</div>'; return; }
+  for (const it of items) {
+    const d = document.createElement('div');
+    d.className = 'errrow';
+    const day = it.at ? it.at.slice(0, 10) : '';
+    d.innerHTML = '<div class="erw"><b>صفحة ' + ar(it.page) + (it.surah ? ' · ' + it.surah : '') + '</b><span>' + ar(it.mastery) + '٪ · صح ' + ar(it.ok) + '/' + ar(it.total) + (it.bad ? ' · غلط ' + ar(it.bad) : '') + (it.review ? ' · مراجعة ' + ar(it.review) : '') + ' · ' + day + '</span></div>';
+    $('logList').appendChild(d);
+  }
+}
+
 function recompute(res) {
   res.ok = res.words.filter((w) => w.status === 'ok').length;
   res.bad = res.words.filter((w) => w.status === 'harakat' || w.status === 'wrong' || w.status === 'bad').length;
@@ -1080,6 +1113,9 @@ function bind() {
     startRec(!state.pagePicked);
   };
   $('againBtn').onclick = () => { state.results = {}; state.corrections = {}; showScreen('session'); renderPage(); };
+  $('saveBtn').onclick = () => saveSession();
+  $('endBtn').onclick = () => { state.results = {}; state.corrections = {}; state.sessionAudio = null; state.slices = null; showScreen('home'); renderHome(); setMic('خلصت الجلسة — صوتك اتمسح من الذاكرة'); };
+  $('drSaved').onclick = () => { closeDrawer(); renderSaved(); };
   $('nextPageBtn').onclick = () => { if (state.page < 604) openPage(state.page + 1); };
   $('popUser').onclick = playUser;
   $('popReciter').onclick = playReciter;
