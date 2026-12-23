@@ -1221,7 +1221,7 @@ function startWorker() {
     });
     return null;
   }
-  worker = new Worker('asr-worker.js');
+  worker = new Worker('asr-worker.js?v=2026-12-24.0007');
   attachWorker(worker);
   worker.postMessage({ type: 'init' });
   return worker;
