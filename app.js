@@ -95,7 +95,8 @@ async function loadData() {
     if (q && q.chapters && q.chapters.length) {
       state.quran = q;
       if (window.__log) window.__log('data', 'state.quran=ok (' + q.chapters.length + ' سورة)');
-      try { renderTabs(); renderHome(); } catch (e) { if (window.__log) window.__log('ui', 'fail(renderAfterQuran) → ' + e.message, '', true); }
+      try { renderTabs(); } catch (e) { if (window.__log) window.__log('ui', 'fail(renderTabs) → ' + e.message + ' @' + ((e.stack || '').split('\n')[1] || '').trim().slice(0, 60), '', true); }
+      try { renderHome(); } catch (e) { if (window.__log) window.__log('ui', 'fail(renderHome) → ' + e.message + ' @' + ((e.stack || '').split('\n')[1] || '').trim().slice(0, 60), '', true); }
     } else if (window.__log) {
       window.__log('data', 'fail(loadData, quran) → محتوى غير صالح', '', true);
     }
@@ -1134,7 +1135,7 @@ function renderHome() {
       if (t.includes(norm)) hits.push(Number(n));
       if (hits.length > 6) break;
     }
-    for (const n of hits) addRow(`صفحة ${ar(n)}`, (state.mushaf[String(n)] || {}).surah || '', n);
+    for (const n of hits) addRow(`صفحة ${ar(n)}`, ((state.mushaf && state.mushaf[String(n)]) || {}).surah || '', n);
   }
 }
 
@@ -2332,7 +2333,7 @@ function saveSession() {
   const items = savedSessions();
   items.push({
     at: new Date().toISOString(), page: state.page,
-    surah: (state.mushaf[String(state.page)] || {}).surah || '',
+    surah: ((state.mushaf && state.mushaf[String(state.page)]) || {}).surah || '',
     total: res.total, ok: res.ok, bad: res.bad, review: res.review, mastery: res.mastery,
     words: res.words.filter((w) => w.status !== 'ok').map((w) => ({ t: w.text, s: w.status })),
   });
