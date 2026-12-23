@@ -55,6 +55,9 @@ const reciterUrl = (s, a) => `https://everyayah.com/data/${RECITER}/${pad3(s)}${
 const ar = (n) => String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
 
 /* ---------------- بيانات ---------------- */
+function hasQuran() { return !!(state.quran && Array.isArray(state.quran.chapters) && state.quran.chapters.length === 114); }
+function hasMushaf() { return !!(state.mushaf && Object.keys(state.mushaf).length > 100); }
+
 async function loadJsonRetry(path, tries = 3) {
   for (let i = 1; i <= tries; i++) {
     try {
@@ -160,11 +163,11 @@ function toggleTheme() {
 }
 
 function pageLines(n) {
-  if (!state.mushaf || !state.mushaf[String(n)]) { if (window.__log) window.__log('page', 'fail(pageLines, page=' + n + ') → null', '', true); return []; } return (state.mushaf[String(n)] || {}).lines || []; }
+  if (!hasMushaf() || !state.mushaf[String(n)]) return []; return (state.mushaf[String(n)] || {}).lines || []; }
 
 /** كلمات الصفحة بالترتيب مع فصل رقم الآية */
 function pageWords(n) {
-  if (!state.mushaf || !state.mushaf[String(n)]) { if (window.__log) window.__log('page', 'fail(pageWords, page=' + n + ') → null', '', true); return []; }
+  if (!hasMushaf() || !state.mushaf[String(n)]) return [];
   const out = [];
   for (const line of pageLines(n)) {
     if (line.t !== 'x') continue;
@@ -1082,7 +1085,7 @@ function progress() { try { return JSON.parse(localStorage.getItem('tasmee.progr
 function saveProgress(p) { localStorage.setItem('tasmee.progress', JSON.stringify(p)); }
 
 function renderHome() {
-  if (!state.quran) { if (window.__log) window.__log('ui', 'renderHome() → مؤجل (quran لسه)', ''); return; }
+  if (!hasQuran()) { if (window.__log) window.__log('ui', 'renderHome(quran=' + (hasQuran() ? 'ok' : 'null') + ') → مؤجل', ''); return; }
   const list = $('surahList');
   const q = ($('search').value || '').trim();
   list.innerHTML = '';
@@ -1115,7 +1118,7 @@ function renderHome() {
     const n = Number(q);
     if (n >= 1 && n <= 604) addRow(`صفحة ${ar(n)}`, ((state.mushaf && state.mushaf[String(n)]) || {}).surah || '', n);
   }
-  for (const [id, name, count] of ((state.quran && state.quran.chapters) || [])) {
+  for (const [id, name, count] of (hasQuran() ? state.quran.chapters : (state.surahsList || []))) {
     if (q && !name.includes(q)) continue;
     addRow(name, `${ar(count)} آية · صفحة ${ar(state.surahPage[String(id)] || 0)}`, state.surahPage[String(id)]);
   }
@@ -1569,7 +1572,7 @@ function wavBlob(audio, from, to) {
 function openPage(n) {
   state.lastMarks = {};
   state.pageTurnAt = Date.now(); state.liveIdx = null; state.liveWords = 0;
-  if (!n || !state.mushaf[String(n)]) return;
+  if (!n || Number(n) < 1 || Number(n) > 604) return;
   state.page = Number(n);
   state.results = {};
   state.corrections = {};
@@ -1638,7 +1641,7 @@ function renderPage() {
   const n = state.page;
   const pg = (state.mushaf && state.mushaf[String(n)]) || { lines: [] };
   const frame = $('mushaf');
-  const words = state.mushaf ? pageWords(n) : [];
+  const words = hasMushaf() ? pageWords(n) : [];
   const want = 'madani/index.html?p=' + n;
   const f2 = $('mushaf2');
   if (f2) {
@@ -3013,12 +3016,19 @@ function bind() {
 (async function main() {
   bind();
   obBind();
+  // قائمة السور الصغيرة (٣ كيلو) أول حاجة — بتظهر في أقل من ثانية
+  fetch('surahs.json').then((r) => r.json()).then((list) => {
+    state.surahsList = list;
+    if (window.__log) window.__log('data', 'surahs.json → ' + list.length + ' سورة');
+    try { renderTabs(); } catch (e) {}
+  }).catch((e) => { if (window.__log) window.__log('data', 'fail(surahs.json) → ' + ((e && e.message) || e), '', true); });
   // البيانات تتحمّل في الخلفية — الشل والتابات بتظهر فورًا
   loadData().catch((e) => { if (window.__log) window.__log('data', 'fail(loadData) → ' + ((e && e.message) || e), '', true); });
   tmark('data');
   renderHome();
   const last = Number(localStorage.getItem('tasmee.lastPage') || 0);
-  openPage(last >= 1 && last <= 604 ? last : 1);
+  if (hasMushaf()) openPage(last >= 1 && last <= 604 ? last : 1);
+  else { state.page = last >= 1 && last <= 604 ? last : 1; if (window.__log) window.__log('page', 'openPage() → مؤجل (mushaf لسه)'); }
   tmark('page');
   state.pagePicked = false;
   // الموديل يتجهّز في الخلفية بعد أول رسم — مش قبل الصفحة
