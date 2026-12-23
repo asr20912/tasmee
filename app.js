@@ -1139,7 +1139,18 @@ function resultFromAlign(al, words) {
       else if (wordsLetters(exp) === wordsLetters(heard)) status = 'ok';
       // متوسط: مش متأكدين إنها غلطة → نسيبها من غير لون بدل ما نلوّنها أحمر
       else if (sm >= 0.62) status = 'review';
-      else status = 'wrong';
+      else {
+        // الكلمة المسموعة مش شبه الكلمة المتوقعة — نشوف لو هي شبه كلمة تانية في النافذة
+        // (إزاحة موضع أو ضوضاء من الموديل): نسيبها من غير لون بدل ما نعلّمها غلط
+        let bestAny = 0;
+        for (let k = Math.max(0, i - 3); k <= Math.min(words.length - 1, i + 25); k++) {
+          const ex = wordsLetters(words[k].text).join('');
+          if (!ex) continue;
+          const s2 = levRatio(ex, heard);
+          if (s2 > bestAny) bestAny = s2;
+        }
+        status = bestAny >= 0.55 ? 'wrong' : 'review';
+      }
       if (status === 'wrong' && !state.errBeeped) { state.errBeeped = true; beep('error'); buzz(60); }
     }
     return { index: i, letters: exp, text: w.text, status: status, heard: heard, hypIndex: i, start: a.rs, end: a.re };
