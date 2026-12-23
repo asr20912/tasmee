@@ -302,6 +302,7 @@ function renderTabs() {
       ['إخفاء الآيات', 'hide'],
       ['جلسات قابلة للتكملة', 'resume'],
       ['قفل الجلسة على الصفحة الحالية', 'lock'],
+      ['لون صفحة المصحف: ' + (localStorage.getItem('tasmee.pageColor') === 'sepia' ? 'سيبيا' : 'أبيض'), 'pagecolor'],
     ];
     $('menuList').innerHTML = rows.map(([t, k]) => `<div class="surah-row" data-k="${k}"><span>${t}</span><span>›</span></div>`).join('');
     [...$('menuList').querySelectorAll('.surah-row')].forEach((el) => {
@@ -312,10 +313,27 @@ function renderTabs() {
         if (k === 'peek') { state.peek = !state.peek; renderPage(); return; }
         if (k === 'hide') { state.hideVerses = !state.hideVerses; renderPage(); return; }
         if (k === 'resume') { state.resumable = !state.resumable; localStorage.setItem('tasmee.resumable', state.resumable ? '1' : '0'); return; }
+        if (k === 'pagecolor') {
+          const cur = localStorage.getItem('tasmee.pageColor') === 'sepia' ? 'white' : 'sepia';
+          localStorage.setItem('tasmee.pageColor', cur);
+          applyPageColor(); renderTabs(); return;
+        }
         if (k === 'lock') { state.lockPage = !state.lockPage; localStorage.setItem('tasmee.lockPage', state.lockPage ? '1' : '0'); return; }
       };
     });
   }
+}
+
+function applyPageColor() {
+  const c = localStorage.getItem('tasmee.pageColor') || 'white';
+  try {
+    const f = $('mushaf'), f2 = $('mushaf2');
+    for (const fr of [f, f2]) {
+      if (!fr) continue;
+      const d = fr.contentWindow && fr.contentWindow.document;
+      if (d && d.documentElement) d.documentElement.style.setProperty('--page-tint', c === 'sepia' ? '#FAF3DD' : '#FFFFFF');
+    }
+  } catch (e) {}
 }
 
 function todayCount() {
@@ -585,6 +603,7 @@ function resultFromAlign(al, words) {
       // فرق التشكيل لوحده مش خطأ ومش بيتلوّن
       else if (wordsLetters(exp) === wordsLetters(heard)) status = 'ok';
       else status = 'wrong';
+      if (status === 'wrong' && !state.errBeeped) { state.errBeeped = true; beep('error'); buzz(60); }
     }
     return { index: i, letters: exp, text: w.text, status: status, heard: heard, hypIndex: i, start: a.rs, end: a.re };
   });
@@ -735,6 +754,7 @@ function renderPage() {
   $('reciterAudio').src = first ? reciterUrl(first[0], first[1]) : '';
   fitSheet();
   try { preloadPageAudio(); } catch (e) {}
+  try { applyPageColor(); } catch (e) {}
   paintMarkIcon();
   setTimeout(paintMarks, 300);
   setTimeout(paintMarks, 1200);
@@ -797,6 +817,8 @@ async function playPage() {
 /* ---------------- التسجيل ---------------- */
 async function startRec(locate = false) {
   saveResume();
+  state.errBeeped = false;
+  beep('start'); buzz(30);
   if (!state.ready) { state.pendingRec = true; setMic(`الموديل لسه بينزل ${ar(state.modelPct || 0)}٪ — هبدأ لوحدي أول ما يخلص`); return; }
   state.locate = locate;
   state.paused = false;
@@ -1622,6 +1644,7 @@ function renderLog() {
 /* ---------------- النتيجة ---------------- */
 function endSession() {
   saveResume();
+  beep('stop'); buzz(30);
   let total = 0, ok = 0, bad = 0, review = 0;
   const items = [];
   for (const k of Object.keys(state.results)) {
