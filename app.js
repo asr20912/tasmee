@@ -1788,7 +1788,12 @@ async function startRec(locate = false) {
   saveResume();
   state.errBeeped = false;
   beep('start'); buzz(30);
-  if (!state.ready) { state.pendingRec = true; setMic(`الموديل لسه بينزل ${ar(state.modelPct || 0)}٪ — هبدأ لوحدي أول ما يخلص`); return; }
+  if (!state.ready) {
+    state.pendingRec = true;
+    if (!state.modelStarted) { state.modelStarted = true; try { initModel(); } catch (e) {} }
+    setMic('بنزّل الموديل الصوتي ' + ar(state.modelPct || 0) + '٪ — هبدأ لوحدي أول ما يخلص (أو اقرا بالعين من غير تسميع)');
+    return;
+  }
   state.locate = locate;
   state.paused = false;
   state.silenceMs = 0;
@@ -2992,11 +2997,11 @@ function bind() {
   tmark('page');
   state.pagePicked = false;
   // الموديل يتجهّز في الخلفية بعد أول رسم — مش قبل الصفحة
-  const bootModel = () => { try { initModel(); } catch (e) { console.error(e); } };
-  if (window.requestIdleCallback) requestIdleCallback(bootModel, { timeout: 6000 });
-  else setTimeout(bootModel, 3000);
+  // الموديل اختياري: بيتنزّل لما المستخدم يطلبه (زرار) أو أول ما يحاول يسمّع
+  if (window.__log) window.__log('boot', 'modelDownload() → مؤجل (اختياري)');
   paintBoot();
-  setTimeout(() => { try { ensureMushafBundle(); } catch (e) {} }, 20000);
+  // حزمة المصحف الكاملة (٤٨ ميجا) مش بتتنزّل تلقائيًا — الخطوط بتتجاب صفحة بصفحة عند فتحها
+  if (window.__log) window.__log('data', 'downloadMushaf() → مؤجل (صفحة بصفحة)');
   try {
     if (localStorage.getItem('tasmee.onboarded') !== '1') { showScreen('onboarding'); obShow(0); }
     else showTab('tabDashboard');   // نبدأ على اللوحة بالشريط السفلي (زي ترتيل) — مش جوّه القارئ
