@@ -292,6 +292,7 @@ function showScreen(name) {
       if (name === 'home' && st.parentElement !== $('home')) $('home').appendChild(st);
       else if (name === 'session' && st.parentElement !== $('session')) $('session').insertBefore(st, $('session').firstChild);
       setTimeout(() => { try { fitSheet(); } catch (e) {} }, 40);
+      setTimeout(() => { try { fitSheet(); } catch (e) {} }, 300);
     }
   } catch (e) {}
   if (name === 'home') renderHome();
