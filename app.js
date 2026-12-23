@@ -1541,29 +1541,17 @@ async function locateTick() {
   try {
     const rate = state.audioCtx.sampleRate;
     let all = downsample(state.liveAudio, rate);
-    const cap = all.length < 10 * SR ? 6 * SR : 12 * SR;
+    const cap = all.length < 10 * SR ? 6 * SR : 10 * SR;
     if (all.length > cap) all = all.subarray(all.length - cap);
     if (all.length < 1.0 * SR) return;
     const { text } = await workerTranscribe(all);
     if (!text || !state.locate) return;
     state.lastHyp = text;
     paintLiveText();
-    // كشف بالمحاذاة المباشرة: مرشحون من التصويت، والقرار من المحاذاة نفسها
-    const c = candidatePages(text, 20);
-    let loc = { page: null, reason: c.reason || 'weak', cands: c.cands.length, words: c.words };
-    if (c.cands.length) {
-      const pages = c.cands.map((p) => ({ p: p, words: pageWords(p).map((w) => wordsLetters(w.text).join('')) }));
-      const t0 = performance.now();
-      const res = await workerAlignPages(all, pages);
-      if (res && res.results && res.results.length) {
-        const sorted = res.results.slice().sort((a, b) => b.norm - a.norm);
-        const best = sorted[0], second = sorted[1] || { norm: -1e9 };
-        const margin = best.norm - second.norm;
-        loc = { page: null, reason: 'weak', best: best.p, norm: +best.norm.toFixed(3), second: +second.norm.toFixed(3), margin: +margin.toFixed(3), cands: c.cands.length, ms: Math.round(performance.now() - t0), words: c.words };
-        // نقبل بس لو الصفحة واضحة والفرق عن التانية معتبر
-        if (best.consumed >= 3 && margin >= 0.12) { loc.page = best.p; loc.kind = 'alignPages'; }
-      }
-    }
+    // البحث في المصحف كله بالنص — أسرع بكتير من محاذاة الصوت مع كل صفحة مرشّحة
+    const t0 = performance.now();
+    const lp = locatePage(text);
+    const loc = { page: lp.page, reason: lp.reason || '', best: lp.best || null, score: lp.score || 0, need: lp.need || 0, second: lp.second || 0, words: lp.words || 0, ms: Math.round(performance.now() - t0), kind: lp.kind || 'text' };
     state.lastLocate = loc;
     if (loc.page && state.lockPage && state.page && loc.page !== state.page) {
       // قفل الجلسة على الصفحة الحالية: نتجاهل الانتقال ونكمل على نفس الصفحة
