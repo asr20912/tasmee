@@ -2575,6 +2575,7 @@ function bind() {
   initModel();
   try {
     if (localStorage.getItem('tasmee.onboarded') !== '1') { showScreen('onboarding'); obShow(0); }
+    else showTab('tabDashboard');   // نبدأ على اللوحة بالشريط السفلي (زي ترتيل) — مش جوّه القارئ
   } catch (e) {}
 })();
 
