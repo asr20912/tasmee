@@ -16,49 +16,71 @@
 <script>
 /* سجل الأعطال — مستقل عن باقي التطبيق: بيسجّل حتى لو حصل خطأ قبل تحميل app.js */
 (function () {
-  var KEY = 'tasmee.techlog';
+  var KEY = 'tasmee.techlog', MAX = 500;
+  var T0 = (window.performance && performance.now) ? performance.now() : Date.now();
+  var ERRK = { js: 1, promise: 1, error: 1, fail: 1 };
+  function nowMs() { try { return Math.round(((window.performance && performance.now) ? performance.now() : Date.now()) - T0); } catch (e) { return 0; } }
   function read() { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { return []; } }
-  function save(a) { try { localStorage.setItem(KEY, JSON.stringify(a.slice(-300))); } catch (e) {} }
+  function save(a) { try { localStorage.setItem(KEY, JSON.stringify(a.slice(-MAX))); } catch (e) {} }
+  function errs(a) { var n = 0; for (var i = 0; i < a.length; i++) if (a[i] && a[i].e) n++; return n; }
   function paint() {
     try {
-      var n = read().length;
+      var n = errs(read());
       var b = document.getElementById('logBadge');
       if (b) { b.hidden = !n; b.textContent = n > 9 ? '9+' : String(n); }
     } catch (e) {}
   }
-  window.__log = function (kind, msg, extra) {
+  window.__log = function (kind, msg, extra, isErr) {
     try {
-      var a = read();
-      var now = new Date();
-      a.push({ t: now.toISOString().slice(11, 19), d: now.toISOString().slice(0, 10), k: String(kind), m: String(msg == null ? '' : msg).slice(0, 500), x: extra ? String(extra).slice(0, 300) : '' });
+      var a = read(), d = new Date();
+      a.push({ ms: nowMs(), t: d.toISOString().slice(11, 19), d: d.toISOString().slice(0, 10), k: String(kind || 'ui'), m: String(msg == null ? '' : msg).slice(0, 400), x: extra ? String(extra).slice(0, 300) : '', e: (isErr || ERRK[kind]) ? 1 : 0 });
       save(a); paint();
     } catch (e) {}
   };
   window.__logRead = read;
+  window.__logErrCount = function () { return errs(read()); };
+  window.__logText = function () {
+    var a = read();
+    if (!a.length) return 'مفيش أحداث مسجلة';
+    return a.map(function (e) {
+      var s = String(e.ms == null ? 0 : e.ms);
+      while (s.length < 7) s = ' ' + s;
+      return s + 'ms  ' + e.k + ': ' + e.m + (e.x ? '  | ' + e.x : '');
+    }).join('\n');
+  };
   window.__logClear = function () { save([]); paint(); };
   window.addEventListener('error', function (e) {
     var w = (e.filename || '').split('/').pop();
-    window.__log('js', (e.message || 'error') + (w ? ' @ ' + w + ':' + e.lineno : ''), e.error && e.error.stack ? e.error.stack.slice(0, 200) : '');
+    window.__log('js', (e.message || 'error') + (w ? ' @ ' + w + ':' + e.lineno : ''), e.error && e.error.stack ? e.error.stack.slice(0, 200) : '', true);
   });
   window.addEventListener('unhandledrejection', function (e) {
     var r = e.reason;
-    window.__log('promise', (r && (r.message || r)) || 'unknown', r && r.stack ? r.stack.slice(0, 200) : '');
+    window.__log('promise', (r && (r.message || r)) || 'unknown', r && r.stack ? r.stack.slice(0, 200) : '', true);
   });
+  try {
+    if (navigator.serviceWorker) {
+      navigator.serviceWorker.addEventListener('message', function (ev) {
+        var m = ev.data || {};
+        window.__log('sw', 'رسالة من الـSW: ' + (m.type || '?') + (m.version ? ' · ' + m.version : ''));
+      });
+    }
+  } catch (e) {}
   var of = window.fetch;
   if (of) {
     window.fetch = function () {
       var u = arguments[0] && (arguments[0].url || arguments[0]);
       return of.apply(this, arguments).then(function (res) {
-        try { if (!res.ok && res.status !== 206 && res.status !== 0) window.__log('fetch', res.status + ' ' + String(u).slice(0, 140), ''); } catch (e) {}
+        try { if (!res.ok && res.status !== 206 && res.status !== 0) window.__log('fetch', res.status + ' ' + String(u).slice(0, 140), '', true); } catch (e) {}
         return res;
       }, function (err) {
-        window.__log('fetch', 'فشل شبكة: ' + String(u).slice(0, 140), err && err.message);
+        window.__log('fetch', 'فشل شبكة: ' + String(u).slice(0, 140), (err && err.message) || '', true);
         throw err;
       });
     };
   }
-  try { document.fonts.addEventListener('loadingerror', function (e) { window.__log('font', 'فشل تحميل خط: ' + (e.fontface && e.fontface.family), ''); }); } catch (e) {}
-  window.addEventListener('DOMContentLoaded', paint);
+  try { document.fonts.addEventListener('loadingerror', function (e) { window.__log('font', 'فشل تحميل خط: ' + (e.fontface && e.fontface.family), '', true); }); } catch (e) {}
+  window.addEventListener('DOMContentLoaded', function () { window.__log('boot', 'فتح التطبيق'); paint(); });
+  window.addEventListener('beforeunload', function () { window.__log('boot', 'قفل الصفحة'); });
 })();
 </script>
 <link rel="stylesheet" href="styles.css" />
@@ -83,6 +105,7 @@
   <div class="boot-sub">مرة واحدة بس — وبعد كده كل حاجة بتشتغل من غير نت</div>
   <div class="boot-row"><span>المصحف</span><div class="boot-bar"><i id="bootMushafFill"></i></div><b id="bootMushafPct">٠٪</b></div>
   <div class="boot-row"><span>موديل الصوت</span><div class="boot-bar"><i id="bootModelFill"></i></div><b id="bootModelPct">٠٪</b></div>
+  <div class="boot-state" id="bootModelState"></div>
   <div class="boot-note" id="bootNote"></div>
 </div>
 
