@@ -3,6 +3,7 @@ importScripts('vendor/ort/ort.min.js', 'ctc.js');
 
 const MODEL_CACHE = 'tasmee-model-v1';
 const LEGACY_CACHES = ['tasmee-model-v2'];
+const EXPECT = 131665468;
 const HF = 'https://huggingface.co/shahlarious/next-ayah-models/resolve/main/nvidia-fastconformer-ar/';
 const FILES = { model: HF + 'model.int8.onnx', tokens: HF + 'tokens.txt' };
 
@@ -21,9 +22,15 @@ async function fetchCached(url, label, part) {
     if (hit) {
       modelFromCache = true;
       const buf = await hit.arrayBuffer();
-      modelBytes += buf.byteLength;
-      say('progress', { msg: 'الموديل موجود على الجهاز — بيفتح من الكاش', pct: part, cached: true });
-      return new Uint8Array(buf);
+      if (buf.byteLength !== EXPECT) {
+        say('log', { kind: 'model', msg: 'الملف التالف — ' + Math.round(buf.byteLength / 1048576) + ' ميجا بدل ' + Math.round(EXPECT / 1048576) + '، بنمسحه وننزّل تاني' });
+        try { await cache.delete(hit.url || url, { ignoreVary: true }); } catch (e) {}
+      } else {
+        modelBytes += buf.byteLength;
+        say('log', { kind: 'model', msg: 'الموديل موجود على الجهاز (' + Math.round(buf.byteLength / 1048576) + ' ميجا) — بيفتح من الكاش' });
+        say('progress', { msg: 'الموديل موجود على الجهاز — بيفتح من الكاش', pct: part, cached: true });
+        return new Uint8Array(buf);
+      }
     }
   }
   // ترحيل من كاش قديم لو موجود
@@ -59,6 +66,7 @@ async function fetchCached(url, label, part) {
     const n = Math.ceil(total / CHUNK);
     const chunkKey = (i) => url + '?tasmee_part=' + i;
     let had = 0;
+    say('log', { kind: 'model', msg: 'تنزيل الموديل: ' + n + ' جزء × ٤ ميجا (إجمالي ' + Math.round(total / 1048576) + ' ميجا)' });
     for (let i = 0; i < n; i++) {
       const from = i * CHUNK;
       const to = Math.min(total - 1, from + CHUNK - 1);
@@ -81,6 +89,7 @@ async function fetchCached(url, label, part) {
           } catch (e) {
             lastErr = e;
             say('log', { kind: 'model', msg: 'فشل تنزيل الجزء ' + (i + 1) + '/' + n + ' (محاولة ' + attempt + '/٣): ' + (e && e.message || e) });
+            say('retry', { attempt: attempt, part: i + 1, of: n, msg: (e && e.message) || String(e) });
             if (attempt < 3) await new Promise((r) => setTimeout(r, attempt * 1500));
           }
         }
@@ -89,6 +98,7 @@ async function fetchCached(url, label, part) {
       }
       out.set(bytes.subarray(0, Math.min(bytes.length, total - from)), from);
       const gotMb = Math.round((from + bytes.length) / 1048576);
+      if (i === 0 || i === n - 1 || i % 8 === 0) say('log', { kind: 'model', msg: 'الجزء ' + (i + 1) + '/' + n + ' خلص — ' + gotMb + ' ميجا مستلم' });
       if (gotMb !== fetchCached._lastMb) {
         fetchCached._lastMb = gotMb;
         say('progress', { msg: 'تنزيل الموديل ' + gotMb + ' ميجا' + (had ? ' (بيكمّل من اللي اتنزّل قبل كده)' : ''), pct: Math.min(0.88, part + ((from + bytes.length) / total) * 0.85) });
@@ -149,7 +159,18 @@ async function init() {
     const tokTxt = new TextDecoder('utf-8').decode(tokBytes);
     tokMap = parseTokens(tokTxt);
     say('progress', { msg: 'تهيئة الموديل…', pct: 0.94 });
-    sess = await ort.InferenceSession.create(mdl);
+    let mdl2 = mdl;
+    try {
+      sess = await ort.InferenceSession.create(mdl2);
+    } catch (e1) {
+      if (modelFromCache) {
+        say('log', { kind: 'model', msg: 'فك ترميز الموديل المخزّن فشل — بنمسحه وننزّل تاني', });
+        try { const c = await caches.open(MODEL_CACHE); const ks = await c.keys(); for (const k of ks) { if (k.url.indexOf('model.int8.onnx') >= 0 && k.url.indexOf('tasmee_part=') < 0) await c.delete(k); } } catch (e2) {}
+        modelFromCache = false;
+        mdl2 = await fetchCached(FILES.model, 'الموديل', 0.02);
+        sess = await ort.InferenceSession.create(mdl2);
+      } else { throw e1; }
+    }
     ready = true;
     const ms = Math.round((self.performance || Date).now() - t0);
     self.__modelInfo = { ms: ms, bytes: modelBytes, fromCache: modelFromCache };
