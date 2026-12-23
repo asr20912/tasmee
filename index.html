@@ -176,6 +176,12 @@
       <div class="ag-row"><label>من صفحة</label><input id="agFrom" type="number" min="1" max="604" value="1" /></div>
       <div class="ag-row"><label>إلى صفحة</label><input id="agTo" type="number" min="1" max="604" value="1" /></div>
       <div class="ag-row"><label>كل يوم</label><input id="agPerDay" type="number" min="1" max="20" value="1" /></div>
+      <div class="ag-row" id="agFreqRow">
+        <button class="ag-freq on" data-f="daily">يومي</button>
+        <button class="ag-freq" data-f="weekly">أسبوعي</button>
+        <button class="ag-freq" data-f="biweekly">أسبوعين</button>
+        <button class="ag-freq" data-f="monthly">شهرين</button>
+      </div>
       <button class="btn-primary" id="agSave">حفظ الهدف</button>
     </div>
   </div>
@@ -203,6 +209,13 @@
   <button class="mic-fab" id="bigMic"><span></span></button>
 </nav>
 
+<div id="eduTip" class="edu-tip" hidden>
+  <div class="edu-card">
+    <div class="edu-title">التبديل بين الحالتين</div>
+    <div class="edu-body">هل تريد التبديل إلى التلاوة أو الاستماع؟ اضغط مع الاستمرار على الزر الأخضر في شاشة القرآن للتبديل بين الحالتين.</div>
+    <button class="btn-primary" id="eduOk">تم</button>
+  </div>
+</div>
 <div id="modeScrim" class="mode-scrim" hidden></div>
 <div id="modeMenu" class="modemenu" hidden>
   <button class="mode-item" data-mode="recite">تلاوة</button>
