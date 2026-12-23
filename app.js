@@ -255,6 +255,28 @@ function showScreen(name) {
 
 
 
+
+/* ---------------- أزرار النتيجة ---------------- */
+function playSessionFrom(idx) {
+  if (!state.sessionAudio || !state.slices) return;
+  const sl = state.slices[idx] || state.slices[0];
+  if (!sl) return;
+  const url = URL.createObjectURL(wavBlob(state.sessionAudio, sl[0], sl[1]));
+  const a = new Audio(url);
+  a.onended = () => URL.revokeObjectURL(url);
+  a.play().catch(() => {});
+  state.sessionPlayer = a;
+}
+function firstErrorIdx() {
+  const res = state.results[state.page];
+  if (!res) return 0;
+  for (let i = 0; i < res.words.length; i++) {
+    const st = res.words[i].status;
+    if (st === 'wrong' || st === 'bad' || st === 'review' || st === 'missing') return i;
+  }
+  return 0;
+}
+
 /* ---------------- الإقلاع ---------------- */
 function obShow(n) {
   document.querySelectorAll('.ob-step').forEach((el) => { el.hidden = Number(el.dataset.step) !== n; });
@@ -1819,6 +1841,17 @@ function bind() {
   $('pauseStop').onclick = () => { $('pauseBar').hidden = true; stopRec(); };
   $('pausePlay').onclick = () => resumeRec();
   $('saveBtn').onclick = () => saveSession();
+  if ($('listenMineBtn')) $('listenMineBtn').onclick = () => playSessionFrom(0);
+  if ($('listenErrsBtn')) $('listenErrsBtn').onclick = () => playSessionFrom(firstErrorIdx());
+  if ($('shareBtn')) $('shareBtn').onclick = async () => {
+    const res = state.results[state.page];
+    const pct = res && res.total ? Math.round((res.ok / res.total) * 100) : 0;
+    const txt = `تسميع صفحة ${ar(state.page)} — إتقان ${ar(pct)}٪`;
+    try {
+      if (navigator.share) await navigator.share({ title: 'تسميع', text: txt });
+      else { await navigator.clipboard.writeText(txt); setMic('اتنسخ النص'); }
+    } catch (e) {}
+  };
   $('endBtn').onclick = () => { state.results = {}; state.corrections = {}; state.sessionAudio = null; state.slices = null; showScreen('home'); renderHome(); setMic('خلصت الجلسة — صوتك اتمسح من الذاكرة'); };
   $('drSaved').onclick = () => { closeDrawer(); renderSaved(); };
   $('nextPageBtn').onclick = () => { if (state.page < 604) openPage(state.page + 1); };
