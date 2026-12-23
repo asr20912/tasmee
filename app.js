@@ -1438,7 +1438,7 @@ async function startRec(locate = false) {
       $('levelFill').style.width = Math.min(100, rms * 400) + '%';
       if (rms > 0.015) { started = true; speech += 100; silence = 0; }
       else if (started) silence += 100;
-      if (started && silence > 30000) { pauseRec(); setMic('انتهت الجلسة بسبب عدم النشاط'); return; }
+      if (started && silence > 30000) { pauseRec(); setMic('وقفت لوحدها بعد ٣٠ ثانية سكوت — دوس «متابعة من نفس المكان»'); return; }
       if (speech > maxMs) stopRec();
       else state.timer = setTimeout(tick, 100);
     };
@@ -1464,8 +1464,9 @@ function pauseRec() {
   try { if (rec.state === 'recording') rec.pause(); } catch (e) {}
   try { const w = $('mushaf').contentWindow; if (w && w.applyMarks) w.applyMarks([]); } catch (e) {}
   if ($('liveCount')) $('liveCount').hidden = true;
-  setMic('موقّف مؤقتًا — دوس «متابعة» تكمل من نفس المكان');
+  setMic('موقّف مؤقتًا — دوس «متابعة» تحت تكمل من نفس المكان');
   $('pauseBar').hidden = false;
+  if ($('pausePlay')) $('pausePlay').textContent = 'متابعة من نفس المكان';
   $('bigMic').classList.add('paused');
 }
 
@@ -1489,7 +1490,7 @@ function resumeRec() {
     $('levelFill').style.width = Math.min(100, rms * 400) + '%';
     if (rms > 0.015) { state.speechMs = (state.speechMs || 0) + 100; state.silenceMs = 0; }
     else state.silenceMs = (state.silenceMs || 0) + 100;
-    if ((state.silenceMs || 0) > 30000) { pauseRec(); setMic('انتهت الجلسة بسبب عدم النشاط'); return; }
+    if ((state.silenceMs || 0) > 30000) { pauseRec(); setMic('وقفت لوحدها بعد ٣٠ ثانية سكوت — دوس «متابعة من نفس المكان»'); return; }
     state.timer = setTimeout(tick2, 100);
   }, 100);
 }
