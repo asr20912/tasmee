@@ -321,6 +321,11 @@
   <button id="plClose" class="pl-x">✕</button>
 </div>
 
+<div id="updBar" class="updbar" hidden>
+  <span class="upd-txt">فيه تحديث جديد للتطبيق</span>
+  <button id="updBtn" class="upd-btn">تحديث</button>
+</div>
+
 <div class="modelbar" id="modelBar">
   <div class="t" id="modelText">جاري تجهيز الموديل…</div>
   <div class="bar"><div class="bar-fill" id="modelFill"></div></div>
@@ -329,12 +334,6 @@
 <audio id="reciterAudio" preload="none"></audio>
 <script src="vendor/ort/ort.min.js"></script>
 <script type="module" src="app.js"></script>
-<script>
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', function () {
-      navigator.serviceWorker.register('./sw.js').catch(function () {});
-    });
-  }
-</script>
+
 </body>
 </html>
