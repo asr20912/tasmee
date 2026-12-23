@@ -3,7 +3,7 @@
    - كاش الموديل tasmee-model-v1 ثابت ومبيتمسحش أبدًا
    - كل المسارات نسبية لـ self.registration.scope (يشتغل على الجذر وعلى /tasmee/) */
 const SCOPE = self.registration.scope;
-const VERSION = '2026-12-23.2031';
+const VERSION = '2026-12-23.2032';
 const APP_CACHE = 'tasmee-app-' + VERSION;
 const MODEL_CACHE = 'tasmee-model-v1';
 
