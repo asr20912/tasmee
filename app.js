@@ -336,6 +336,10 @@ function renderTabs() {
     const rb = $('resumeBtn');
     if (rb) rb.onclick = () => { openPage(resume.page); showScreen('session'); };
   }
+  if (goal && done < goal.perDay && $('tabGoalCard')) {
+    const nm = goal.type === 'memorize' ? 'الحفظ' : 'المراجعة';
+    $('tabGoalCard').innerHTML += `<div class="goal-sub" style="color:#57D798;margin-top:6px">حان الوقت للعمل على هدف ${nm}</div>`;
+  }
   if ($('tabTasks') ) {
     const doneN = done, totalN = goal ? goal.perDay : 0;
     const left = Math.max(0, totalN - doneN);
@@ -365,24 +369,87 @@ function renderTabs() {
       el.onclick = () => { const p = firstPageOfSurah(Number(el.dataset.surah)); if (p) { openPage(p); showScreen('session'); } };
     });
   }
+  // التقدم
+  if ($('progressCards')) {
+    const ss = savedSessions();
+    const last = ss.length ? (ss[ss.length - 1].at || '').slice(0, 10) : null;
+    const reviews = ss.length;
+    const byDay = {};
+    for (const x of ss) { const d = (x.at || '').slice(0, 10); byDay[d] = (byDay[d] || 0) + 1; }
+    const days = [];
+    for (let i = 6; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); const k = d.toISOString().slice(0, 10); days.push({ k, n: byDay[k] || 0 }); }
+    const maxN = Math.max(1, ...days.map((d) => d.n));
+    $('progressCards').innerHTML = `
+      <div class="card"><div class="goal-head">التقدم</div>
+        <div class="goal-sub">آخر مرة تمت المراجعة: ${last ? last : 'لسه'}</div>
+        <div class="goal-sub">تمت المراجعة ${ar(reviews)} مرات</div>
+        <div class="goal-sub">المراجعة القادمة: خلال ${ar(24 - new Date().getHours())} ساعة</div>
+        <div class="bars">${days.map((d) => `<div class="bar-col"><div class="bar-v" style="height:${Math.round((d.n / maxN) * 46) + 3}px"></div><span>${d.k.slice(8)}</span></div>`).join('')}</div>
+      </div>`;
+  }
   // نشاط = الأهداف
   if ($('goalsList')) {
-    $('goalsList').innerHTML = g.length ? g.map((x, i) => `<div class="goal-row"><div><b>${x.type === 'memorize' ? 'حفظ' : 'مراجعة'}</b><div class="goal-sub">صفحة ${ar(x.from)} → ${ar(x.to)} · ${ar(x.perDay)}/يوم</div></div><button class="ag-del" data-i="${i}">حذف</button></div>`).join('')
+    $('goalsList').innerHTML = g.length ? g.map((x, i) => `<div class="goal-row"><div><b>${x.type === 'memorize' ? 'حفظ' : 'مراجعة'}</b><div class="goal-sub">صفحة ${ar(x.from)} → ${ar(x.to)} · ${ar(x.perDay)} صفحة في اليوم</div></div><button class="ag-del" data-i="${i}">حذف</button></div>`).join('')
       : '<div class="card" style="text-align:center">أعدّ خطتك اليومية لترى مهامك هنا.</div>';
-    [...$('goalsList').querySelectorAll('.ag-del')].forEach((b) => { b.onclick = () => { const arr = goalsData(); arr.splice(Number(b.dataset.i), 1); saveGoals(arr); renderTabs(); }; });
+    [...$('goalsList').querySelectorAll('.ag-del')].forEach((b) => { b.onclick = () => {
+      const arr = goalsData();
+      const gone = arr.splice(Number(b.dataset.i), 1)[0];
+      saveGoals(arr);
+      if (gone) { let a = []; try { a = JSON.parse(localStorage.getItem('tasmee.goalsArch') || '[]'); } catch (e) {} a.push(gone); localStorage.setItem('tasmee.goalsArch', JSON.stringify(a.slice(-50))); }
+      renderTabs();
+    }; });
+    // اقتراحات أهداف
+    if ($('goalSuggest')) {
+      const sug = [
+        { t: 'صفحة في اليوم', type: 'memorize', perDay: 1 },
+        { t: 'صفحتان في اليوم', type: 'memorize', perDay: 2 },
+        { t: 'مراجعة ٥ صفحات', type: 'review', perDay: 5 },
+        { t: 'ورد خفيف: نصف صفحة', type: 'review', perDay: 1 },
+      ];
+      $('goalSuggest').innerHTML = sug.map((x, i) => `<button data-s="${i}">${x.t}</button>`).join('');
+      [...$('goalSuggest').querySelectorAll('button')].forEach((b) => {
+        b.onclick = () => {
+          const x = sug[Number(b.dataset.s)];
+          document.querySelectorAll('.ag-type').forEach((n) => n.classList.toggle('on', n.dataset.type === x.type));
+          $('agPerDay').value = String(x.perDay);
+          $('agTo').value = String(Math.min(604, (Number($('agFrom').value) || 1) + x.perDay - 1));
+        };
+      });
+    }
+    // الأهداف المؤرشفة
+    if ($('goalsArchive')) {
+      let arch = [];
+      try { arch = JSON.parse(localStorage.getItem('tasmee.goalsArch') || '[]'); } catch (e) {}
+      $('goalsArchive').innerHTML = arch.length
+        ? `<div class="goal-head" style="margin-top:14px">إدارة الأهداف التي أكملتها أو لم تعد تعمل عليها</div>` +
+          arch.map((x, i) => `<div class="goal-row"><div><b>${x.type === 'memorize' ? 'حفظ' : 'مراجعة'}</b><div class="goal-sub">صفحة ${ar(x.from)} → ${ar(x.to)}</div></div><button class="ag-back" data-i="${i}">رجّعه</button></div>`).join('')
+        : '';
+      [...$('goalsArchive').querySelectorAll('.ag-back')].forEach((b) => {
+        b.onclick = () => {
+          const arr = goalsData(); const a = JSON.parse(localStorage.getItem('tasmee.goalsArch') || '[]');
+          const g2 = a.splice(Number(b.dataset.i), 1)[0]; if (g2) { arr.push(g2); saveGoals(arr); localStorage.setItem('tasmee.goalsArch', JSON.stringify(a)); }
+          renderTabs();
+        };
+      });
+    }
   }
   // قائمة
   if ($('menuList')) {
     const rows = [
       ['التسميعات المحفوظة', 'log'],
       ['الوضع الليلي', 'theme'],
-      ['نظرة خاطفة على الآيات', 'peek'],
+      ['إخفاء الكلمات التي لم تتلوها بعد', 'peek'],
       ['إخفاء الآيات', 'hide'],
       ['جلسات قابلة للتكملة', 'resume'],
       ['قفل الجلسة على الصفحة الحالية', 'lock'],
       ['مستوى الصرامة: ' + ({ tolerant: 'متساهل', normal: 'عادي', strict: 'صارم' }[localStorage.getItem('tasmee.strictness') || 'normal']), 'strict'],
       ['أسلوب التلاوة: ' + (localStorage.getItem('tasmee.style') === 'mujawwad' ? 'مجوّد' : 'مرتّل'), 'style'],
-      ['تسجيل الصوت: ' + (localStorage.getItem('tasmee.keepAudio') === '1' ? 'محفوظ' : 'مؤقت'), 'audio'],
+      ['حفظ البيانات الصوتية: ' + (localStorage.getItem('tasmee.keepAudio') === '1' ? 'محفوظ' : 'مؤقت'), 'audio'],
+      ['القارئ الخارق: ' + (localStorage.getItem('tasmee.superReader') === '1' ? 'مفتوح' : 'مقفول'), 'super'],
+      ['جلسات الاستماع', 'listen'],
+      ['أهدِ ترتيل', 'gift'],
+      ['الخطة العائلية', 'family'],
+      ['تحدي رمضان', 'ramadan'],
       ['الإشعارات', 'notify'],
       ['اللغة: العربية', 'lang'],
       ['سرعة التلاوة: ' + (localStorage.getItem('tasmee.rate') || '١') + '×', 'rate'],
@@ -438,9 +505,72 @@ function renderTabs() {
           applyPageColor(); renderTabs(); return;
         }
         if (k === 'lock') { state.lockPage = !state.lockPage; localStorage.setItem('tasmee.lockPage', state.lockPage ? '1' : '0'); return; }
+        if (k === 'super') {
+          const cur = localStorage.getItem('tasmee.superReader') === '1';
+          localStorage.setItem('tasmee.superReader', cur ? '0' : '1');
+          setMic(cur ? 'القارئ الخارق: مقفول' : 'القارئ الخارق: مفتوح — تمييز أسرع وأدق');
+          renderTabs(); return;
+        }
+        if (k === 'listen') { showScreen('listen'); renderListen(); return; }
+        if (k === 'gift') {
+          const txt = 'تسميع — احفظ القرآن بالتلاوة: https://tasmee-belal.surge.sh';
+          if (navigator.share) navigator.share({ title: 'تسميع', text: txt }).catch(() => {});
+          else { try { navigator.clipboard.writeText(txt); } catch (e) {} setMic('اتنسخ رابط الإهداء'); }
+          return;
+        }
+        if (k === 'family') { setMic('الخطة العائلية مش محتاجة حساب في تسميع — التطبيق مجاني بالكامل'); return; }
+        if (k === 'ramadan') { setMic('تحدي رمضان: هدف يومي إضافي في الشهر الكريم'); return; }
       };
     });
   }
+}
+
+function listenSessions() { try { return JSON.parse(localStorage.getItem('tasmee.listenSessions') || '[]'); } catch (e) { return []; } }
+const reciterUrlFor = (r, s, a) => `https://everyayah.com/data/${r}/${pad3(s)}${pad3(a)}.mp3`;
+
+function renderListen() {
+  if (!$('listenList')) return;
+  const ss = listenSessions();
+  $('listenList').innerHTML = ss.length
+    ? ss.slice().reverse().map((x, i) => `<div class="goal-row"><div><b>صفحة ${ar(x.from)}</b><div class="goal-sub">${ar(x.repeat)} تكرار · ${x.reciterName || 'العفاسي'}</div></div><button class="ag-del" data-i="${ss.length - 1 - i}">حذف</button></div>`).join('')
+    : '<div class="card" style="text-align:center">لسه مفيش جلسات استماع</div>';
+  [...$('listenList').querySelectorAll('.ag-del')].forEach((b) => {
+    b.onclick = () => { const a = listenSessions(); a.splice(Number(b.dataset.i), 1); localStorage.setItem('tasmee.listenSessions', JSON.stringify(a)); renderListen(); };
+  });
+}
+
+let listenStop = false;
+async function startListening() {
+  const recSel = $('listenReciter');
+  const reciter = recSel ? recSel.value : 'Alafasy_128kbps';
+  const reciterName = recSel && recSel.selectedOptions[0] ? recSel.selectedOptions[0].textContent : 'العفاسي';
+  const from = Math.max(1, Math.min(604, Number($('listenFrom').value) || 1));
+  const repeat = Math.max(1, Math.min(10, Number($('listenRepeat').value) || 1));
+  const ss = listenSessions();
+  ss.push({ from, repeat, reciter, reciterName, at: new Date().toISOString() });
+  localStorage.setItem('tasmee.listenSessions', JSON.stringify(ss.slice(-50)));
+  renderListen();
+  const words = pageWords(from);
+  const ayahs = [];
+  const seen = {};
+  for (const w of words) { const k = w.loc.split(':').slice(0, 2).join(':'); if (!seen[k]) { seen[k] = 1; ayahs.push(k.split(':').map(Number)); } }
+  listenStop = false;
+  $('listenNow').textContent = `بيتلا صفحة ${ar(from)} · ${ar(repeat)} تكرار`;
+  const frame = $('mushaf');
+  for (let rep = 0; rep < repeat && !listenStop; rep++) {
+    for (const [su, ay] of ayahs) {
+      if (listenStop) break;
+      try { frame.contentWindow.highlightAyah(su, ay); } catch (e) {}
+      await new Promise((res) => {
+        const a = new Audio(reciterUrlFor(reciter, su, ay));
+        a.onended = res; a.onerror = res; a.play().catch(res);
+        state.listenAudio = a;
+      });
+    }
+  }
+  try { frame.contentWindow.clearHighlight(); } catch (e) {}
+  $('listenNow').textContent = listenStop ? 'اتوقف الاستماع' : `خلصت صفحة ${ar(from)}`;
+  state.listenAudio = null;
 }
 
 function applyPageColor() {
@@ -901,6 +1031,8 @@ function paintMarks() {
     if (cur) marks.push({ loc: words[i].loc, status: 'live' });
   }
   win.applyMarks(marks);
+  const badN = marks.filter((m) => m.status === 'bad').length;
+  if ($('liveCount')) { $('liveCount').hidden = !badN; $('liveCount').textContent = 'أخطاء: ' + ar(badN); }
   try {
     const wm = win.__wordMap || {};
     const keys = Object.keys(wm);
@@ -999,7 +1131,7 @@ async function startRec(locate = false) {
       $('levelFill').style.width = Math.min(100, rms * 400) + '%';
       if (rms > 0.015) { started = true; speech += 100; silence = 0; }
       else if (started) silence += 100;
-      if (started && silence > 30000) { pauseRec(); return; }
+      if (started && silence > 30000) { pauseRec(); setMic('انتهت الجلسة بسبب عدم النشاط'); return; }
       if (speech > maxMs) stopRec();
       else state.timer = setTimeout(tick, 100);
     };
@@ -1009,7 +1141,7 @@ async function startRec(locate = false) {
     const msg = n === 'NotAllowedError' || n === 'SecurityError'
       ? 'المتصفح رفض المايك. من كروم: دوس على 🔒 جنب العنوان ← الأذونات ← الميكروفون ← سماح، وبعدين جرّب تاني.'
       : n === 'NotFoundError' || n === 'OverconstrainedError'
-        ? 'مفيش ميكروفون متاح على الجهاز ده.'
+        ? 'الميكروفون غير متوفر على هذا الجهاز.'
         : 'المايك مشتغلش: ' + (e && e.message ? e.message : n);
     setMic(msg);
     console.error(e);
@@ -1048,7 +1180,7 @@ function resumeRec() {
     $('levelFill').style.width = Math.min(100, rms * 400) + '%';
     if (rms > 0.015) { state.speechMs = (state.speechMs || 0) + 100; state.silenceMs = 0; }
     else state.silenceMs = (state.silenceMs || 0) + 100;
-    if ((state.silenceMs || 0) > 30000) { pauseRec(); return; }
+    if ((state.silenceMs || 0) > 30000) { pauseRec(); setMic('انتهت الجلسة بسبب عدم النشاط'); return; }
     state.timer = setTimeout(tick2, 100);
   }, 100);
 }
@@ -1876,6 +2008,7 @@ function bind() {
   [...document.querySelectorAll('.ag-freq')].forEach((b) => { b.onclick = () => { document.querySelectorAll('.ag-freq').forEach((x) => x.classList.remove('on')); b.classList.add('on'); }; });
   if ($('surahSearch')) $('surahSearch').oninput = () => renderTabs();
   if ($('addGoalBtn')) $('addGoalBtn').onclick = () => { const f = $('addGoalForm'); f.hidden = !f.hidden; };
+  if ($('addHabitBtn')) $('addHabitBtn').onclick = () => { const f = $('addGoalForm'); f.hidden = false; const fr = document.querySelector('.ag-freq[data-f="daily"]'); if (fr) { document.querySelectorAll('.ag-freq').forEach((x) => x.classList.remove('on')); fr.classList.add('on'); } setMic('هدف عادة: اختار صفحة وعدد صفحات في اليوم'); };
   [...document.querySelectorAll('.ag-type')].forEach((b) => { b.onclick = () => { document.querySelectorAll('.ag-type').forEach((x) => x.classList.remove('on')); b.classList.add('on'); }; });
   if ($('agSave')) $('agSave').onclick = () => {
     const type = (document.querySelector('.ag-type.on') || {}).dataset ? document.querySelector('.ag-type.on').dataset.type : 'review';
@@ -1926,6 +2059,8 @@ function bind() {
   $('drawerClose').onclick = closeDrawer;
   $('drawerBack').onclick = closeDrawer;
   $('drTheme').onclick = () => { $('themeBtn') && null; const el = document.documentElement; const next = el.dataset.theme === 'night' ? 'day' : 'night'; el.dataset.theme = next; localStorage.setItem('tasmee.theme', next); };
+  if ($('listenBack')) $('listenBack').onclick = () => { listenStop = true; if (state.listenAudio) { try { state.listenAudio.pause(); } catch (e) {} } showScreen('tabMenu'); };
+  if ($('listenStart')) $('listenStart').onclick = () => { startListening(); };
   $('drLog').onclick = () => { closeDrawer(); showScreen('log'); };
   $('drPlan').onclick = () => { closeDrawer(); if (state.page) showScreen('session'); };
   $('drAbout').onclick = () => { closeDrawer(); alert('تسميع — تطبيق مجاني لتسميع القرآن.\nالموديل بيشتغل جوه المتصفح، وصوتك مبيطلعش من جهازك.'); };
@@ -1952,7 +2087,7 @@ function bind() {
   } catch (e) {}
 })();
 
-window.__tasmee = { state, showTab, renderTabs, goalsData, obShow, setMode, candidatePages, workerAlignPages, workerTranscribe, openPage, renderPage, showSummary, openPop, endSession, showScreen, locatePage, pageWords, paintLive, check, paintMarks, locateTick, alignTick, startRec, stopRec, workerAlign, openWordMenu, wordIndexByLoc, closeWordMenu };
+window.__tasmee = { state, startListening, renderListen, listenSessions, showTab, renderTabs, goalsData, obShow, setMode, candidatePages, workerAlignPages, workerTranscribe, openPage, renderPage, showSummary, openPop, endSession, showScreen, locatePage, pageWords, paintLive, check, paintMarks, locateTick, alignTick, startRec, stopRec, workerAlign, openWordMenu, wordIndexByLoc, closeWordMenu };
 window.__tasmee.testUrl = async (url, page) => {
   if (page) openPage(page);
   const blob = await (await fetch(url)).blob();
