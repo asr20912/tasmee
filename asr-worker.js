@@ -13,7 +13,7 @@ function say(type, extra) { self.postMessage(Object.assign({ type }, extra || {}
 
 let modelBytes = 0, modelFromCache = false, t0 = 0;
 
-async function fetchCached(url, label, part) {
+async function fetchCached(url, label, part, expect) {
   let cache = null;
   try { cache = await caches.open(MODEL_CACHE); } catch (e) { cache = null; }
   if (cache) {
@@ -22,8 +22,8 @@ async function fetchCached(url, label, part) {
     if (hit) {
       modelFromCache = true;
       const buf = await hit.arrayBuffer();
-      if (buf.byteLength < EXPECT || buf.byteLength > Math.round(EXPECT * 1.01)) {
-        say('log', { kind: 'model', msg: 'الملف التالف — ' + Math.round(buf.byteLength / 1048576) + ' ميجا بدل ' + Math.round(EXPECT / 1048576) + '، بنمسحه وننزّل تاني' });
+      if (expect && (buf.byteLength < expect || buf.byteLength > Math.round(expect * 1.01))) {
+        say('log', { kind: 'model', msg: 'الملف التالف — ' + Math.round(buf.byteLength / 1048576) + ' ميجا بدل ' + Math.round(expect / 1048576) + '، بنمسحه وننزّل تاني' });
         try { await cache.delete(hit.url || url, { ignoreVary: true }); } catch (e) {}
       } else {
         modelBytes += buf.byteLength;
@@ -153,7 +153,7 @@ async function init() {
     ort.env.wasm.numThreads = 1;
     ort.env.logLevel = 'error';
     say('progress', { msg: 'بنزّل موديل التحليل…', pct: 0.02 });
-    const mdl = await fetchCached(FILES.model, 'الموديل', 0.02);
+    const mdl = await fetchCached(FILES.model, 'الموديل', 0.02, EXPECT);
     say('progress', { msg: 'بنزّل جدول الرموز…', pct: 0.9 });
     const tokBytes = await fetchCached(FILES.tokens, 'الملفات', 0.9);
     const tokTxt = new TextDecoder('utf-8').decode(tokBytes);
@@ -167,7 +167,7 @@ async function init() {
         say('log', { kind: 'model', msg: 'فك ترميز الموديل المخزّن فشل — بنمسحه وننزّل تاني', });
         try { const c = await caches.open(MODEL_CACHE); const ks = await c.keys(); for (const k of ks) { if (k.url.indexOf('model.int8.onnx') >= 0 && k.url.indexOf('tasmee_part=') < 0) await c.delete(k); } } catch (e2) {}
         modelFromCache = false;
-        mdl2 = await fetchCached(FILES.model, 'الموديل', 0.02);
+        mdl2 = await fetchCached(FILES.model, 'الموديل', 0.02, EXPECT);
         sess = await ort.InferenceSession.create(mdl2);
       } else { throw e1; }
     }
