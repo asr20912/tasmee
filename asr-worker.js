@@ -17,7 +17,7 @@ async function fetchCached(url, label, part) {
   try { cache = await caches.open(MODEL_CACHE); } catch (e) { cache = null; }
   if (cache) {
     let hit = await cache.match(url, { ignoreVary: true });
-    if (!hit) { const all = await cache.keys(); const key = all.find(function(k){ return k.url.split('?')[0] === url.split('?')[0]; }); if (key) hit = await cache.match(key, { ignoreVary: true }); }
+    if (!hit) { const all = await cache.keys(); const key = all.find(function(k){ return k.url.indexOf('tasmee_part=') < 0 && k.url.split('?')[0] === url.split('?')[0]; }); if (key) hit = await cache.match(key, { ignoreVary: true }); }
     if (hit) {
       modelFromCache = true;
       const buf = await hit.arrayBuffer();
@@ -57,7 +57,7 @@ async function fetchCached(url, label, part) {
   if (total > 0) {
     out = new Uint8Array(total);
     const n = Math.ceil(total / CHUNK);
-    const chunkKey = (i) => url + '#part' + i;
+    const chunkKey = (i) => url + '?tasmee_part=' + i;
     let had = 0;
     for (let i = 0; i < n; i++) {
       const from = i * CHUNK;
