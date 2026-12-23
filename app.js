@@ -698,7 +698,12 @@ function renderTabs() {
           const on = localStorage.getItem('tasmee.showHyp') === '1';
           localStorage.setItem('tasmee.showHyp', on ? '0' : '1');
           const el = $('dbgText');
-          if (el) el.hidden = on;
+          if (el) {
+            el.hidden = on;
+            if (!on) { el.textContent = 'سمعت: ' + (cleanHyp(state.lastHyp) || '—'); }
+          }
+          state._dbgH = null;
+          placeDbg();
           setMic(on ? 'النص المتعرَّف عليه: مخفي' : 'النص المتعرَّف عليه: ظاهر');
           renderTabs();
           return;
@@ -1736,17 +1741,39 @@ function autoScrollToLive() {
 
 function paintLive() { paintMarks(); }
 
+/** تنظيف نص الموديل قبل العرض: الموديل أحيانًا بيحشر حروف لاتينية جوه العربي (زي a) */
+function cleanHyp(t) {
+  return String(t == null ? '' : t)
+    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+    .replace(/[A-Za-z]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** سطر «سمعت:» تحت الصفحة: يقصّر الصفحة بقدره بدل ما يغطّيها */
+function placeDbg() {
+  const dbg = $('dbgText'), ses = $('session');
+  if (!dbg || !ses) return;
+  const want = (!dbg.hidden && ses.classList.contains('active')) ? (dbg.offsetHeight + 8) : 0;
+  if (state._dbgH === want) return;
+  state._dbgH = want;
+  if (want) { ses.classList.add('dbg-on'); ses.style.setProperty('--dbg-h', want + 'px'); }
+  else { ses.classList.remove('dbg-on'); ses.style.removeProperty('--dbg-h'); }
+  try { fitSheet(); } catch (e) {}
+  try { paintMarks(); } catch (e) {}
+}
+
 /** النص اللي بيتلقط من القراءة — آخر الكلمات، والكلمة الحالية مميزة */
 function paintLiveText() {
   const el = $('liveText');
+  const txt = cleanHyp(state.lastHyp);
+  const dbg = $('dbgText');
+  if (dbg && !dbg.hidden) { dbg.textContent = 'سمعت: ' + (txt || '—'); dbg.title = txt; placeDbg(); }
   if (!el) return;
-  const txt = (state.lastHyp || '').trim();
   if (!txt) { el.hidden = true; el.innerHTML = ''; return; }
   const ws = txt.split(/\s+/).filter(Boolean).slice(-14);
   el.hidden = false;
   el.innerHTML = ws.map((w, i) => '<span class="w' + (i === ws.length - 1 ? ' last' : '') + '">' + w + '</span>').join(' ');
-  const dbg = $('dbgText');
-  if (dbg && !dbg.hidden) dbg.textContent = 'سمعت: ' + txt;
 }
 
 function stopRec() {
@@ -2481,6 +2508,12 @@ function bind() {
   if (savedTheme) document.documentElement.dataset.theme = savedTheme;
   const savedFs = localStorage.getItem('tasmee.fs');
   if (savedFs) document.documentElement.style.setProperty('--fs', savedFs + 'px');
+  try {
+    if (localStorage.getItem('tasmee.showHyp') === '1') {
+      const el = $('dbgText');
+      if (el) { el.hidden = false; el.textContent = 'سمعت: —'; }
+    }
+  } catch (e) {}
 
   if ($('drawerBtn')) $('drawerBtn').onclick = () => openDrawer();
   $('drawerClose').onclick = closeDrawer;
@@ -2522,7 +2555,7 @@ if (updBtn) updBtn.onclick = applyUpdate;
 setTimeout(hideSplash, 1200);
 window.addEventListener('load', () => setTimeout(hideSplash, 600));
 
-window.__tasmee = { state, hideSplash, renderResultList, fillResultRows, startListening, renderListen, listenSessions, showTab, renderTabs, goalsData, obShow, setMode, candidatePages, workerAlignPages, workerTranscribe, openPage, renderPage, showSummary, openPop, endSession, showScreen, locatePage, pageWords, paintLive, check, paintMarks, locateTick, alignTick, startRec, stopRec, workerAlign, openWordMenu, wordIndexByLoc, closeWordMenu };
+window.__tasmee = { state, paintLiveText, placeDbg, cleanHyp, hideSplash, renderResultList, fillResultRows, startListening, renderListen, listenSessions, showTab, renderTabs, goalsData, obShow, setMode, candidatePages, workerAlignPages, workerTranscribe, openPage, renderPage, showSummary, openPop, endSession, showScreen, locatePage, pageWords, paintLive, check, paintMarks, locateTick, alignTick, startRec, stopRec, workerAlign, openWordMenu, wordIndexByLoc, closeWordMenu };
 window.__tasmee.testUrl = async (url, page) => {
   if (page) openPage(page);
   const blob = await (await fetch(url)).blob();
