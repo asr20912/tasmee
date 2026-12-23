@@ -604,7 +604,14 @@ async function ensureMushafBundle() {
       }
       if (!ok) failed++;
       done++; mushafBundle.done = done;
-      if (done % 5 === 0 || done === files.length) paintBoot();
+      if (done % 5 === 0 || done === files.length) {
+        paintBoot();
+        if (!state.ready && done % 20 === 0) {
+          const p = Math.round((done / files.length) * 100);
+          const mb = Math.round((done / files.length) * 48);
+          setMic('بنزّل المصحف ' + ar(p) + '٪ (~' + ar(mb) + ' من ٤٨ ميجا)');
+        }
+      }
     }
   };
   await Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]);
@@ -2960,6 +2967,22 @@ function bind() {
   if ($('listenStart')) $('listenStart').onclick = () => { startListening(); };
   $('drLog').onclick = () => { closeDrawer(); showScreen('log'); };
   if ($('drTech')) $('drTech').onclick = () => { closeDrawer(); showScreen('techlog'); };
+  if ($('drModel')) $('drModel').onclick = () => {
+    closeDrawer();
+    if (state.ready) { setMic('الموديل الصوتي جاهز خلاص'); return; }
+    state.modelStarted = true;
+    setMic('بنزّل الموديل الصوتي… التقدّم في السجل وفي شريط الموديل');
+    if (window.__log) window.__log('model', 'downloadModel() → طلب المستخدم');
+    try { initModel(); } catch (e) { if (window.__log) window.__log('model', 'fail(initModel) → ' + e.message, '', true); }
+  };
+  if ($('drMushafAll')) $('drMushafAll').onclick = async () => {
+    closeDrawer();
+    if (mushafBundle.ready) { setMic('المصحف كامل على الجهاز خلاص'); return; }
+    if (window.__log) window.__log('data', 'downloadMushaf() → طلب المستخدم');
+    setMic('بنزّل المصحف كامل…');
+    try { await ensureMushafBundle(); setMic(mushafBundle.ready ? 'المصحف كامل على الجهاز — يشتغل بدون نت' : 'التنزيل وقف — دوس تاني يكمّل من اللي وصل'); }
+    catch (e) { setMic('التنزيل وقف — دوس تاني يكمّل'); }
+  };
   if ($('drRepair')) $('drRepair').onclick = async () => {
     closeDrawer();
     if (window.__log) window.__log('ui', 'repairCache() → start');
@@ -3085,7 +3108,7 @@ window.addEventListener('unhandledrejection', (e) => showFatal('promise', (e.rea
 setTimeout(hideSplash, 1200);
 window.addEventListener('load', () => setTimeout(hideSplash, 600));
 
-window.__tasmee = { state, navBackToTabs, abortRec, paintLiveText, placeDbg, cleanHyp, hideSplash, renderResultList, fillResultRows, startListening, renderListen, listenSessions, showTab, renderTabs, goalsData, obShow, setMode, candidatePages, workerAlignPages, workerTranscribe, openPage, renderPage, showSummary, openPop, endSession, showScreen, locatePage, pageWords, paintLive, check, paintMarks, locateTick, alignTick, startRec, stopRec, workerAlign, openWordMenu, wordIndexByLoc, closeWordMenu };
+window.__tasmee = { initModel, ensureMushafBundle, state, navBackToTabs, abortRec, paintLiveText, placeDbg, cleanHyp, hideSplash, renderResultList, fillResultRows, startListening, renderListen, listenSessions, showTab, renderTabs, goalsData, obShow, setMode, candidatePages, workerAlignPages, workerTranscribe, openPage, renderPage, showSummary, openPop, endSession, showScreen, locatePage, pageWords, paintLive, check, paintMarks, locateTick, alignTick, startRec, stopRec, workerAlign, openWordMenu, wordIndexByLoc, closeWordMenu };
 window.__tasmee.testUrl = async (url, page) => {
   if (page) openPage(page);
   const blob = await (await fetch(url)).blob();
