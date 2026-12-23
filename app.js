@@ -228,6 +228,9 @@ function fitPage() {
 
 /* ---------------- تنقّل ---------------- */
 function showScreen(name) {
+  // أول تشغيل: مفيش الرئيسية قبل الإقلاع
+  try { if (name === 'home' && localStorage.getItem('tasmee.onboarded') !== '1') name = 'onboarding'; } catch (e) {}
+  document.body.classList.toggle('ob-mode', name === 'onboarding');
   for (const el of document.querySelectorAll('.screen')) el.classList.remove('active');
   $(name).classList.add('active');
   if (name === 'home') renderHome();
@@ -239,6 +242,10 @@ function showScreen(name) {
   if ($('mushafBtn')) $('mushafBtn').classList.toggle('on', onSession);
   if ($('resultBar')) $('resultBar').hidden = name !== 'result';
   const isTab = name === 'tabDashboard' || name === 'tabSurahs' || name === 'tabActivity' || name === 'tabMenu';
+  const chrome = name === 'onboarding' ? false : true;
+  const t0 = document.querySelector('.topbar'), b0 = document.querySelector('.bottombar');
+  if (!chrome) { if (t0) t0.style.display = 'none'; if (b0) b0.style.display = 'none'; }
+  else if (!isTab) { if (t0) t0.style.display = ''; if (b0) b0.style.display = ''; }
   const tb = $('tabbar');
   if (tb) tb.hidden = !isTab;
   const top = document.querySelector('.topbar'), bot = document.querySelector('.bottombar');
@@ -246,6 +253,36 @@ function showScreen(name) {
   if (bot) bot.style.display = isTab ? 'none' : '';
 }
 
+
+
+/* ---------------- الإقلاع ---------------- */
+function obShow(n) {
+  document.querySelectorAll('.ob-step').forEach((el) => { el.hidden = Number(el.dataset.step) !== n; });
+}
+function obBind() {
+  const pick = (id, next, save) => {
+    const box = $(id);
+    if (!box) return;
+    [...box.querySelectorAll('button')].forEach((b) => {
+      b.onclick = () => {
+        [...box.querySelectorAll('button')].forEach((x) => x.classList.remove('on'));
+        b.classList.add('on');
+        if (save) localStorage.setItem(save, b.dataset.v);
+        setTimeout(() => obShow(next), 180);
+      };
+    });
+  };
+  pick('obJuz', 2, 'tasmee.juzMemorized');
+  pick('obActive', 3, 'tasmee.activeMemorizing');
+  pick('obPages', 4, 'tasmee.pagesGoal');
+  if ($('obDone')) $('obDone').onclick = () => {
+    localStorage.setItem('tasmee.onboarded', '1');
+    const pg = Number(localStorage.getItem('tasmee.pagesGoal') || 1);
+    const arr = goalsData();
+    if (!arr.length) { arr.push({ type: localStorage.getItem('tasmee.activeMemorizing') === '1' ? 'memorize' : 'review', from: 1, to: pg, perDay: pg, at: new Date().toISOString() }); saveGoals(arr); }
+    showTab('tabDashboard');
+  };
+}
 
 /* ---------------- تابات ترتيل الأربعة ---------------- */
 function goalsData() { try { return JSON.parse(localStorage.getItem('tasmee.goals') || '[]'); } catch (e) { return []; } }
@@ -1797,15 +1834,19 @@ function bind() {
 
 (async function main() {
   bind();
+  obBind();
   await loadData();
   renderHome();
   const last = Number(localStorage.getItem('tasmee.lastPage') || 0);
   openPage(last >= 1 && last <= 604 ? last : 1);
   state.pagePicked = false;
   initModel();
+  try {
+    if (localStorage.getItem('tasmee.onboarded') !== '1') { showScreen('onboarding'); obShow(1); }
+  } catch (e) {}
 })();
 
-window.__tasmee = { state, showTab, renderTabs, goalsData, setMode, candidatePages, workerAlignPages, workerTranscribe, openPage, renderPage, showSummary, openPop, endSession, showScreen, locatePage, pageWords, paintLive, check, paintMarks, locateTick, alignTick, startRec, stopRec, workerAlign, openWordMenu, wordIndexByLoc, closeWordMenu };
+window.__tasmee = { state, showTab, renderTabs, goalsData, obShow, setMode, candidatePages, workerAlignPages, workerTranscribe, openPage, renderPage, showSummary, openPop, endSession, showScreen, locatePage, pageWords, paintLive, check, paintMarks, locateTick, alignTick, startRec, stopRec, workerAlign, openWordMenu, wordIndexByLoc, closeWordMenu };
 window.__tasmee.testUrl = async (url, page) => {
   if (page) openPage(page);
   const blob = await (await fetch(url)).blob();
