@@ -45,10 +45,11 @@ const ar = (n) => String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
 async function loadData() {
   const [q, m] = await Promise.all([
     fetch('quran.json').then((r) => r.json()),
-    fetch('mushaf.json').then((r) => r.json()),
+    fetch('mushaf_full.json').then((r) => r.json()),
   ]);
   state.quran = q;
   state.mushaf = m;
+  try { state.bands = await fetch('surah_bands.json').then((r) => r.json()); } catch (e) { state.bands = {}; }
   for (const [n, pg] of Object.entries(m)) {
     for (const line of pg.lines) {
       if (line.t !== 'x') continue;
@@ -104,6 +105,68 @@ function locatePage(text) {
   let best = null, bestScore = 0;
   for (const [p, s] of score) if (s > bestScore) { bestScore = s; best = p; }
   return bestScore >= 2 ? best : null;
+}
+
+/* ---------------- خطوط QCF + ملاءمة الصفحة ---------------- */
+const QCF_CDN = 'https://verses.quran.foundation/fonts/quran/hafs/v2/woff2/p';
+const pageFonts = new Map();
+async function ensurePageFont(n) {
+  const name = 'QCF_P' + String(n).padStart(3, '0');
+  if (pageFonts.has(name)) return pageFonts.get(name) ? name : null;
+  const url = QCF_CDN + n + '.woff2';
+  try {
+    let cache = null; try { cache = await caches.open('tasmee-qcf-v1'); } catch (e) {}
+    let blob = null;
+    if (cache) { const hit = await cache.match(url); if (hit) blob = await hit.blob(); }
+    if (!blob) {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      blob = await r.blob();
+      if (cache) { try { await cache.put(url, new Response(blob.slice(), { headers: { 'Content-Type': 'font/woff2' } })); } catch (e) {} }
+    }
+    const u = URL.createObjectURL(blob);
+    const st = document.createElement('style');
+    st.textContent = "@font-face{font-family:'" + name + "';src:url('" + u + "') format('woff2');font-display:block;}";
+    document.head.appendChild(st);
+    pageFonts.set(name, true);
+    return name;
+  } catch (e) {
+    pageFonts.set(name, false);
+    return null;
+  }
+}
+
+const SHEET_W = 600, SHEET_H = 840;
+function fitSheet() {
+  const stage = $('stage'), sheet = $('sheet');
+  if (!stage || !sheet) return;
+  const k = Math.min(stage.clientWidth / SHEET_W, stage.clientHeight / SHEET_H);
+  sheet.style.transform = 'scale(' + (k > 0 ? k : 1) + ')';
+  state.sheetScale = k;
+}
+window.addEventListener('resize', function () { try { fitSheet(); } catch (e) {} });
+
+function fitPage() {
+  const box = $('mushaf');
+  if (!box) return;
+  const root = document.documentElement;
+  const setFs = function (v) { root.style.setProperty('--fs', v + 'px'); };
+  let fs = 30;
+  setFs(fs);
+  for (let i = 0; i < 60; i++) {
+    let over = box.scrollWidth > box.clientWidth + 1;
+    if (!over) {
+      const lines = box.querySelectorAll('.mline');
+      for (let j = 0; j < lines.length; j++) {
+        if (lines[j].scrollWidth > lines[j].clientWidth + 1) { over = true; break; }
+      }
+    }
+    if (!over) break;
+    fs -= 0.5;
+    if (fs <= 11) break;
+    setFs(fs);
+  }
+  state.fitFs = fs;
 }
 
 /* ---------------- تنقّل ---------------- */
@@ -378,17 +441,27 @@ function renderPage() {
     const div = document.createElement('div');
     if (line.t === 's') {
       div.className = 'mline surah';
-      div.textContent = line.name;
+      const sn = String((words[wi] && words[wi].loc) ? words[wi].loc.split(':')[0] : '');
+      const glyph = state.bands && state.bands[sn];
+      if (glyph) {
+        const band = document.createElement('span');
+        band.className = 'band';
+        band.textContent = glyph;
+        div.appendChild(band);
+      } else {
+        div.textContent = line.name;
+      }
     } else if (line.t === 'b') {
       div.className = 'mline basmala';
       div.textContent = 'بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ';
     } else {
       div.className = 'mline';
-      for (const [loc, raw] of line.w) {
+      for (const [loc, raw, glyph] of line.w) {
         const w = words[wi];
         const span = document.createElement('span');
         span.className = 'w';
-        span.textContent = w ? w.text : raw;
+        span.dataset.loc = loc;
+        span.textContent = glyph || (w ? w.text : raw);
         if (res && w) {
           const r = res.words[wi];
           if (r) {
@@ -396,7 +469,7 @@ function renderPage() {
             if (r.status !== 'ok') { span.classList.add('flagged'); span.onclick = () => openPop(wi); }
           }
         }
-        if (w && w.num) {
+        if (w && w.num && !glyph) {
           const num = document.createElement('span');
           num.className = 'aynum';
           num.textContent = ar(w.num);
@@ -416,6 +489,9 @@ function renderPage() {
   const surahs = surahNums.map((s) => (state.quran.chapters[s - 1] || [0, ''])[1]);
   $('pbSurah').textContent = surahs.length ? surahs.join(' – ') : (pg.surah || '');
   box.style.setProperty('--rows', String(Math.max(pg.lines.length, 1)));
+  fitPage();
+  fitSheet();
+  ensurePageFont(n).then((f) => { if (f) { box.style.setProperty('--page-font', `'${f}'`); fitPage(); fitSheet(); } });
   $('pbMeta').textContent = `صفحة ${ar(n)} · الجزء ${ar(pg.juz || '')} · الحزب ${ar(pg.hizb || '')}`;
   setMic(state.ready ? 'اضغط المايك واقرأ' : `بيحمّل الموديل ${ar(state.modelPct || 0)}٪…`);
   const first = words[0] ? words[0].loc.split(':').map(Number) : null;
