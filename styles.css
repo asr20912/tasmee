@@ -486,3 +486,10 @@ body.ob-mode .topbar, body.ob-mode .bottombar, body.ob-mode .tabbar { display: n
 .updbar[hidden] { display: none; }
 .upd-btn { background: #08120c; color: #57D798; border: none; border-radius: 999px; padding: 6px 14px; font-family: inherit; font-weight: 700; font-size: 13px; white-space: nowrap; }
 .upd-txt { white-space: nowrap; }
+
+/* على الموبايل الضيق: أزرار الهيدر أصغر عشان العنوان يبان كامل */
+@media (max-width: 430px) {
+  .tb-btn { padding: 6px; font-size: 16px; }
+  .tb-back svg { width: 16px; height: 16px; }
+  .pb-surah { font-size: 13px; }
+}
