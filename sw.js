@@ -3,10 +3,10 @@
    - كاش الموديل tasmee-model-v1 ثابت ومبيتمسحش أبدًا
    - كل المسارات نسبية لـ self.registration.scope (يشتغل على الجذر وعلى /tasmee/) */
 const SCOPE = self.registration.scope;
-const VERSION = '2026-12-23.2230';
+const VERSION = '2026-12-23.2232';
 const APP_CACHE = 'tasmee-app-' + VERSION;
 const MODEL_CACHE = 'tasmee-model-v1';
-const FONT_CACHE = 'tasmee-fonts-v1';   // خطوط المصحف: بتفضل مع التحديثات
+const FONT_CACHE = 'tasmee-mushaf-v1';  // حزمة المصحف (خطوط + بيانات): بتفضل مع التحديثات
 
 const PRECACHE = [
   './',
@@ -52,7 +52,8 @@ self.addEventListener('activate', (e) => {
     await Promise.all(names.map((n) => {
       if (n === APP_CACHE) return null;
       if (n.startsWith('tasmee-model-')) return null; // كاش الموديل عمره ما يتمسح
-      if (n.startsWith('tasmee-fonts-')) return null; // كاش خطوط المصحف كمان
+      if (n.startsWith('tasmee-fonts-')) return null;
+      if (n.startsWith('tasmee-mushaf-')) return null; // حزمة المصحف كمان
       if (n.startsWith('tasmee-app-')) return caches.delete(n);
       return null;
     }));
