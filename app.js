@@ -330,6 +330,12 @@ function startWorker() {
       if (m.error) { p.resolve({ text: '', error: m.error }); return; }
       p.resolve({ text: m.text || '' });
     }
+    if (m.type === 'align') {
+      const p = pending.get(m.id);
+      if (!p) return;
+      pending.delete(m.id);
+      p.resolve(m);
+    }
   };
   worker.onerror = (e) => {
     workerReady = false; state.ready = false;
@@ -349,6 +355,48 @@ function workerTranscribe(audio) {
     worker.postMessage({ type: 'transcribe', id, gen: workerGen, audio: copy }, [copy.buffer]);
     setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve({ text: '', error: 'timeout' }); } }, 300000);
   });
+}
+
+function workerAlign(audio, words, opts) {
+  return new Promise((resolve) => {
+    if (!worker || !workerReady) { resolve({ error: 'not-ready' }); return; }
+    const id = ++reqId;
+    pending.set(id, { resolve });
+    const copy = audio.slice();
+    worker.postMessage({ type: 'align', id: id, audio: copy, words: words, prefix: !!(opts && opts.prefix) }, [copy.buffer]);
+    setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve({ error: 'timeout' }); } }, 300000);
+  });
+}
+
+function levRatio(a, b) {
+  if (a === b) return 1;
+  const n = a.length, m = b.length;
+  if (!n || !m) return 0;
+  let prev = new Array(m + 1), cur = new Array(m + 1);
+  for (let j = 0; j <= m; j++) prev[j] = j;
+  for (let i = 1; i <= n; i++) {
+    cur[0] = i;
+    for (let j = 1; j <= m; j++) {
+      const c = a[i - 1] === b[j - 1] ? 0 : 1;
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + c);
+    }
+    const t = prev; prev = cur; cur = t;
+  }
+  return 1 - prev[m] / Math.max(n, m);
+}
+
+function resultFromAlign(al, words) {
+  const out = words.map((w, i) => {
+    const a = al[i] || {};
+    const exp = wordsLetters(w.text).join('');
+    const heard = a.heard ? wordsLetters(a.heard).join('') : '';
+    let status = 'review';
+    if (a.rs >= 0 && a.re >= 0 && heard) status = levRatio(exp, heard) >= 0.8 ? 'ok' : 'wrong';
+    return { index: i, letters: exp, text: w.text, status: status, heard: heard, hypIndex: i, start: a.rs, end: a.re };
+  });
+  const res = { words: out, extra: [], total: out.length };
+  recompute(res);
+  return res;
 }
 
 async function initModel() {
@@ -546,7 +594,7 @@ async function startRec(locate = false) {
     $('bigMic').classList.add('rec');
     setMic(locate ? 'بيسمع… اقرأ وأنا بدوّر على الصفحة (التسجيل مش هيقف)' : 'بيسمع… اسكت لما تخلص الصفحة', true);
 
-    if (!locate) state.liveTimer = setInterval(liveTick, 5000);
+    if (!locate) state.liveTimer = setInterval(alignTick, 4000);
     else state.locateTimer = setInterval(locateTick, 4000);
 
     let speech = 0, silence = 0, started = false;
@@ -628,7 +676,7 @@ async function locateTick() {
       state.pagePicked = true;
       state.liveWords = 0;
       setMic('لقيتك في صفحة ' + ar(loc.page) + ' — كمّل قراءة، التسجيل شغال', true);
-      state.liveTimer = setInterval(liveTick, 5000);
+      state.liveTimer = setInterval(alignTick, 4000);
     } else if (loc.reason === 'short') {
       setMic('بدوّر… اقرأ كلمتين تلاتة كمان', true);
     } else {
@@ -638,6 +686,35 @@ async function locateTick() {
     /* تجاهل */
   } finally {
     state.locateBusy = false;
+  }
+}
+
+async function alignTick() {
+  if (!state.rec || state.locate || state.liveBusy || state.liveStopped) return;
+  if (!state.liveAudio.length) return;
+  state.liveBusy = true;
+  try {
+    const rate = state.audioCtx.sampleRate;
+    const all = downsample(state.liveAudio, rate);
+    if (all.length < 1.2 * SR) return;
+    const win = 8 * SR;
+    const seg = all.length > win ? all.subarray(all.length - win) : all;
+    const words = pageWords(state.page);
+    const start = state.liveWords || 0;
+    if (start >= words.length) return;
+    const slice = words.slice(start, Math.min(words.length, start + 25));
+    const al = await workerAlign(seg, slice.map((w) => wordsLetters(w.text).join('')), { prefix: true });
+    if (!al || al.error || !al.words) return;
+    let last = -1;
+    al.words.forEach((w, i) => { if (w.rs >= 0 && w.re >= 0) last = i; });
+    if (last >= 0) {
+      const next = start + last + 1;
+      if (next > (state.liveWords || 0)) { state.liveWords = next; paintLive(); }
+    }
+  } catch (e) {
+    /* تجاهل */
+  } finally {
+    state.liveBusy = false;
   }
 }
 
@@ -736,10 +813,15 @@ async function check(blob) {
   const wasLocate = state.locate;
   try {
     const audio = await decodeTo16k(blob);
-    const chunks = await transcribeLong(audio);
-    const hyp = chunks.map((c) => c.words.join(' ')).join(' ').trim();
-    state.lastHyp = hyp;
-    if (!hyp) {
+    let chunks = null, hyp = '';
+    if (state.locate) {
+      chunks = await transcribeLong(audio);
+      hyp = chunks.map((c) => c.words.join(' ')).join(' ').trim();
+      state.lastHyp = hyp;
+    }
+    if (!hyp && !state.locate) {
+      // صفحة معروفة: مفيش داعي لنص حر — المحاذاة بتتكلم لوحدها
+    } else if (!hyp) {
       let rms = 0; for (let i = 0; i < audio.length; i++) rms += audio[i] * audio[i];
       rms = Math.sqrt(rms / Math.max(1, audio.length));
       setMic(`مسِعتش كلام. (طول ${audio.length} عينة = ${(audio.length / 16000).toFixed(1)} ثانية، RMS ${rms.toFixed(3)}، معدل ${state.audioCtx ? state.audioCtx.sampleRate : '?'} هرتز)`);
@@ -763,12 +845,23 @@ async function check(blob) {
       }
     }
 
-    const ref = pageWords(state.page).map((w) => w.text).join(' ');
-    const res = compare(ref, hyp);
-    for (const w of res.words) if (w.status === 'missing') w.status = 'review';
+    const words = pageWords(state.page);
+    let res = null, slices = null;
+    const al = await workerAlign(audio, words.map((w) => wordsLetters(w.text).join('')), { prefix: true });
+    if (al && !al.error && al.words && al.words.length === words.length) {
+      res = resultFromAlign(al.words, words);
+      slices = al.words.map((w) => (w.rs >= 0 && w.re >= w.rs ? [w.rs, w.re] : null));
+      state.lastAlign = { T: al.T, frameSec: al.frameSec, consumed: al.consumed, msInf: al.msInf, msAlign: al.msAlign, skipped: al.skipped };
+    } else {
+      const ref = words.map((w) => w.text).join(' ');
+      res = compare(ref, hyp);
+      for (const w of res.words) if (w.status === 'missing') w.status = 'review';
+      slices = chunks ? buildSlices(chunks, res) : null;
+      state.lastAlign = { error: (al && al.error) || 'fallback' };
+    }
     state.results[state.page] = res;
     state.sessionAudio = audio;
-    state.slices = buildSlices(chunks, res);
+    state.slices = slices;
     renderPage();
     showSummary(res);
     renderResultList(res);
@@ -1030,7 +1123,7 @@ function bind() {
   initModel();
 })();
 
-window.__tasmee = { state, openPage, renderPage, showSummary, openPop, endSession, showScreen, locatePage, pageWords, paintLive, check, paintMarks, locateTick, startRec, stopRec };
+window.__tasmee = { state, openPage, renderPage, showSummary, openPop, endSession, showScreen, locatePage, pageWords, paintLive, check, paintMarks, locateTick, alignTick, startRec, stopRec, workerAlign };
 window.__tasmee.testUrl = async (url, page) => {
   if (page) openPage(page);
   const blob = await (await fetch(url)).blob();
