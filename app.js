@@ -354,6 +354,9 @@ function renderTabs() {
       ['إخفاء الآيات', 'hide'],
       ['جلسات قابلة للتكملة', 'resume'],
       ['قفل الجلسة على الصفحة الحالية', 'lock'],
+      ['مستوى الصرامة: ' + ({ tolerant: 'متساهل', normal: 'عادي', strict: 'صارم' }[localStorage.getItem('tasmee.strictness') || 'normal']), 'strict'],
+      ['الإشعارات', 'notify'],
+      ['اللغة: العربية', 'lang'],
       ['سرعة التلاوة: ' + (localStorage.getItem('tasmee.rate') || '١') + '×', 'rate'],
       ['حجم خط المصحف', 'fontsize'],
       ['لون صفحة المصحف: ' + (localStorage.getItem('tasmee.pageColor') === 'sepia' ? 'سيبيا' : 'أبيض'), 'pagecolor'],
@@ -367,6 +370,18 @@ function renderTabs() {
         if (k === 'peek') { state.peek = !state.peek; renderPage(); return; }
         if (k === 'hide') { state.hideVerses = !state.hideVerses; renderPage(); return; }
         if (k === 'resume') { state.resumable = !state.resumable; localStorage.setItem('tasmee.resumable', state.resumable ? '1' : '0'); return; }
+        if (k === 'strict') {
+          const order = ['tolerant', 'normal', 'strict'];
+          const cur = localStorage.getItem('tasmee.strictness') || 'normal';
+          localStorage.setItem('tasmee.strictness', order[(order.indexOf(cur) + 1) % 3]);
+          renderTabs(); return;
+        }
+        if (k === 'notify') {
+          try { if (window.Notification && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {}
+          setMic('الإشعارات: ' + (window.Notification ? Notification.permission : 'غير مدعومة'));
+          return;
+        }
+        if (k === 'lang') { setMic('اللغة: العربية'); return; }
         if (k === 'rate') {
           const cur = Number(localStorage.getItem('tasmee.rate') || 1);
           const next = cur >= 1.5 ? 0.75 : cur + 0.25;
@@ -666,7 +681,9 @@ function resultFromAlign(al, words) {
     const heard = a.heard ? wordsLetters(a.heard).join('') : '';
     let status = 'review';
     if (a.rs >= 0 && a.re >= 0 && heard) {
-      if (levRatio(exp, heard) >= 0.8) status = 'ok';
+      const lvl = localStorage.getItem('tasmee.strictness') || 'normal';
+      const thr = lvl === 'tolerant' ? 0.7 : lvl === 'strict' ? 0.9 : 0.8;
+      if (levRatio(exp, heard) >= thr) status = 'ok';
       // فرق التشكيل لوحده مش خطأ ومش بيتلوّن
       else if (wordsLetters(exp) === wordsLetters(heard)) status = 'ok';
       else status = 'wrong';
@@ -847,6 +864,12 @@ function paintMarks() {
     if (cur) marks.push({ loc: words[i].loc, status: 'live' });
   }
   win.applyMarks(marks);
+  try {
+    const wm = win.__wordMap || {};
+    const keys = Object.keys(wm);
+    const upto = (state.liveIdx || 0);
+    keys.forEach((loc, i) => { wm[loc].classList.toggle('tm-hidden', !!(state.peek && i > upto)); });
+  } catch (e) {}
 }
 
 state.resumable = localStorage.getItem('tasmee.resumable') !== '0';
