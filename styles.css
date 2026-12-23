@@ -427,5 +427,7 @@ body.ob-mode .topbar, body.ob-mode .bottombar, body.ob-mode .tabbar { display: n
 .wheel { width: 100%; accent-color: #57D798; margin: 6px 0 2px; }
 
 .heatgrid { display: grid; grid-template-columns: repeat(30, 1fr); gap: 2px; margin-top: 10px; }
-.hm { aspect-ratio: 1; border-radius: 2px; background: rgba(255,255,255,.08); }
+.hm { aspect-ratio: 1; border-radius: 2px; background: rgba(128,128,128,.28); }
 .hm.on { background: #57D798; }
+
+#mushaf2 { position: absolute; inset: 0; width: 100%; height: 100%; visibility: hidden; pointer-events: none; opacity: 0; }
