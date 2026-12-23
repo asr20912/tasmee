@@ -1,4 +1,4 @@
-import { compare } from './norm.js';
+import { compare, wordsLetters } from './norm.js';
 import { WhisperASR } from './asr.js';
 
 const MODEL_BASE = 'https://huggingface.co/shahlarious/next-ayah-models/resolve/main/tarteel-base/';
@@ -33,6 +33,10 @@ const state = {
   urls: [],
   locate: false,
   index: null,
+  pageNorm: null,
+  locateTimer: null,
+  locateBusy: false,
+  lastLocate: null,
   surahPage: {},
   hideVerses: false,
 };
@@ -78,33 +82,59 @@ function pageWords(n) {
 }
 
 function buildIndex() {
-  const idx = new Map();
+  const pages = {};
+  const idx = { 2: new Map(), 3: new Map(), 4: new Map() };
   for (const n of Object.keys(state.mushaf)) {
-    const words = pageWords(Number(n)).map((w) => w.text.replace(/[\u064b-\u0652\u0670\u0640]/g, '')
-      .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[^\u0621-\u064a]/g, ''));
-    for (let i = 0; i + 2 < words.length; i++) {
-      const k = words[i] + ' ' + words[i + 1] + ' ' + words[i + 2];
-      let arr = idx.get(k);
-      if (!arr) { arr = []; idx.set(k, arr); }
-      arr.push(Number(n));
+    const p = Number(n);
+    const ws = wordsLetters(pageWords(p).map((w) => w.text).join(' '));
+    pages[p] = ws;
+    for (const k of [2, 3, 4]) {
+      const m = idx[k];
+      for (let i = 0; i + k <= ws.length; i++) {
+        const key = ws.slice(i, i + k).join(' ');
+        let a = m.get(key);
+        if (!a) { a = []; m.set(key, a); }
+        if (a[a.length - 1] !== p) a.push(p);
+      }
     }
   }
+  state.pageNorm = pages;
   state.index = idx;
 }
 
+const LOC_MAX = 20;
+
+/** بيدوّر على الصفحة: تصويت من مقاطع الكلمات + محاذاة فعلية مع كل صفحة مرشّحة */
 function locatePage(text) {
-  const w = text.replace(/[\u064b-\u0652\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا')
-    .replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[^\u0621-\u064a\s]/g, ' ')
-    .split(/\s+/).filter(Boolean);
-  const score = new Map();
-  for (let i = 0; i + 2 < w.length; i++) {
-    const k = w[i] + ' ' + w[i + 1] + ' ' + w[i + 2];
-    const arr = state.index.get(k);
-    if (arr) for (const p of arr) score.set(p, (score.get(p) || 0) + 1);
+  const w = wordsLetters(text || '');
+  if (w.length < 3) return { page: null, reason: 'short', words: w.length };
+  const q = w.slice(0, LOC_MAX);
+  const votes = new Map();
+  for (const k of [4, 3, 2]) {
+    const m = state.index[k];
+    if (!m) continue;
+    for (let i = 0; i + k <= q.length; i++) {
+      const hits = m.get(q.slice(i, i + k).join(' '));
+      if (!hits) continue;
+      for (const p of hits) votes.set(p, (votes.get(p) || 0) + (k - 1));
+    }
   }
-  let best = null, bestScore = 0;
-  for (const [p, s] of score) if (s > bestScore) { bestScore = s; best = p; }
-  return bestScore >= 2 ? best : null;
+  if (!votes.size) return { page: null, reason: 'weak', best: 0, score: 0, words: q.length };
+  const cands = [...votes.entries()].sort((a, b) => b[1] - a[1]).slice(0, 40);
+  const scored = cands.map(([p, v]) => {
+    const ref = pageWords(p).map((x) => x.text).join(' ');
+    const r = compare(ref, q.join(' '));
+    const exact = r.words.filter((x) => x.status === 'ok' || x.status === 'harakat').length;
+    return { page: p, votes: v, exact };
+  });
+  scored.sort((a, b) => b.exact - a.exact || b.votes - a.votes);
+  const best = scored[0], second = scored[1] || { exact: 0 };
+  const need = Math.max(3, Math.ceil(q.length * 0.55));
+  const margin = best.exact >= second.exact + 2 || best.exact >= Math.ceil(second.exact * 1.35);
+  const out = { page: null, best: best.page, score: best.exact, need: need, second: second.exact, words: q.length };
+  if (best.exact >= need && margin) { out.page = best.page; out.kind = 'align'; }
+  else out.reason = 'weak';
+  return out;
 }
 
 /* ---------------- خطوط QCF + ملاءمة الصفحة ---------------- */
@@ -514,12 +544,13 @@ async function startRec(locate = false) {
     rec.start();
     state.rec = { rec, stream, analyser, sp };
     $('bigMic').classList.add('rec');
-    setMic(locate ? 'بيسمع… اقرأ أول آية وأنا هلاقي الصفحة' : 'بيسمع… اسكت لما تخلص الصفحة', true);
+    setMic(locate ? 'بيسمع… اقرأ وأنا بدوّر على الصفحة (التسجيل مش هيقف)' : 'بيسمع… اسكت لما تخلص الصفحة', true);
 
     if (!locate) state.liveTimer = setInterval(liveTick, 5000);
+    else state.locateTimer = setInterval(locateTick, 4000);
 
     let speech = 0, silence = 0, started = false;
-    const maxMs = locate ? 3000 : MAX_TAKE * 1000;
+    const maxMs = MAX_TAKE * 1000;
     const data = new Float32Array(analyser.fftSize);
     const tick = () => {
       if (!state.rec) return;
@@ -530,7 +561,7 @@ async function startRec(locate = false) {
       $('levelFill').style.width = Math.min(100, rms * 400) + '%';
       if (rms > 0.015) { started = true; speech += 100; silence = 0; }
       else if (started) silence += 100;
-      if ((started && silence > (locate ? 1200 : 2000)) || speech > maxMs) stopRec();
+      if ((started && silence > 2000) || speech > maxMs) stopRec();
       else state.timer = setTimeout(tick, 100);
     };
     state.timer = setTimeout(tick, 100);
@@ -573,6 +604,41 @@ function downsample(bufs, fromRate, toRate = SR) {
     out[i] = s / Math.max(1, b - a);
   }
   return out;
+}
+
+async function locateTick() {
+  if (!state.rec || !state.locate || state.locateBusy) return;
+  if (!state.liveAudio.length) return;
+  state.locateBusy = true;
+  try {
+    const rate = state.audioCtx.sampleRate;
+    let all = downsample(state.liveAudio, rate);
+    const cap = 30 * SR;
+    if (all.length > cap) all = all.subarray(all.length - cap);
+    if (all.length < 1.5 * SR) return;
+    const { text } = await workerTranscribe(all);
+    if (!text || !state.locate) return;
+    state.lastHyp = text;
+    const loc = locatePage(text);
+    state.lastLocate = loc;
+    if (loc.page) {
+      state.locate = false;
+      clearInterval(state.locateTimer); state.locateTimer = null;
+      openPage(loc.page);
+      state.pagePicked = true;
+      state.liveWords = 0;
+      setMic('لقيتك في صفحة ' + ar(loc.page) + ' — كمّل قراءة، التسجيل شغال', true);
+      state.liveTimer = setInterval(liveTick, 5000);
+    } else if (loc.reason === 'short') {
+      setMic('بدوّر… اقرأ كلمتين تلاتة كمان', true);
+    } else {
+      setMic('بدوّر على الصفحة… كمّل قراءة', true);
+    }
+  } catch (e) {
+    /* تجاهل */
+  } finally {
+    state.locateBusy = false;
+  }
 }
 
 async function liveTick() {
@@ -625,6 +691,8 @@ function stopRec() {
   const { rec, stream } = state.rec;
   clearTimeout(state.timer);
   clearInterval(state.liveTimer);
+  clearInterval(state.locateTimer);
+  state.locateTimer = null;
   try { state.rec.sp.disconnect(); } catch { /* ignore */ }
   state.rec = null;
   $('levelFill').style.width = '0%';
@@ -679,10 +747,20 @@ async function check(blob) {
     }
 
     if (wasLocate) {
-      const p = locatePage(hyp);
-      if (p) { openPage(p); state.pagePicked = false; setMic(`لقيتك في صفحة ${ar(p)} — كمّل قراءة`); }
-      else { $('micline').textContent = 'مش عارف أحدد الصفحة. جرّب تقرأ آية أوضح.'; }
-      return;
+      const loc = locatePage(hyp);
+      state.lastLocate = loc;
+      if (loc.page) {
+        state.locate = false;
+        openPage(loc.page);
+        state.pagePicked = true;
+        setMic(`لقيتك في صفحة ${ar(loc.page)} — بحسب النتيجة`);
+      } else if (loc.reason === 'short') {
+        setMic('مش واضح — اقرأ آية كاملة (٣ كلمات على الأقل) وأنا هلاقي الصفحة');
+        return;
+      } else {
+        setMic('مش واضح — اقرأ آية تانية، هحاول تاني');
+        return;
+      }
     }
 
     const ref = pageWords(state.page).map((w) => w.text).join(' ');
@@ -693,6 +771,8 @@ async function check(blob) {
     state.slices = buildSlices(chunks, res);
     renderPage();
     showSummary(res);
+    renderResultList(res);
+    showScreen('result');
     logErrors(res);
     saveProgressFor(res);
     $('micline').textContent = 'تم. دوس على أي كلمة معلّمة لو عايز تراجعها';
@@ -707,6 +787,43 @@ function recompute(res) {
   res.bad = res.words.filter((w) => w.status === 'harakat' || w.status === 'wrong' || w.status === 'bad').length;
   res.review = res.words.filter((w) => w.status === 'review').length;
   res.mastery = res.total ? Math.round((res.ok / res.total) * 100) : 0;
+}
+
+
+function renderResultList(res) {
+  recompute(res);
+  $('scoreVal').textContent = ar(res.mastery) + '٪';
+  $('errCount').textContent = ar(res.bad);
+  $('revCount').textContent = ar(res.review);
+  const box = $('resultList');
+  box.innerHTML = '';
+  const rows = [];
+  res.words.forEach((w, i) => { if (w.status !== 'ok') rows.push({ i, w }); });
+  if (!rows.length) {
+    box.innerHTML = '<div class="card" style="text-align:center">مفيش أخطاء في الصفحة دي. تمام.</div>';
+    return;
+  }
+  for (const row of rows) {
+    const i = row.i, w = row.w;
+    const d = document.createElement('div');
+    d.className = 'errrow';
+    const isRev = w.status === 'review';
+    d.innerHTML = '<div class="erw"><b>' + (w.text || '') + '</b><span>' + (isRev ? 'للمراجعة' : 'غلط') + '</span></div>';
+    const btn = document.createElement('button');
+    btn.className = 'btn ghost';
+    btn.textContent = 'صح';
+    btn.onclick = () => {
+      res.words[i].status = 'ok';
+      state.corrections[state.page + ':' + i] = 'ok';
+      removeFromLog(state.page, i);
+      recompute(res);
+      paintMarks();
+      showSummary(res);
+      renderResultList(res);
+    };
+    d.appendChild(btn);
+    box.appendChild(d);
+  }
 }
 
 function showSummary(res) {
@@ -913,7 +1030,7 @@ function bind() {
   initModel();
 })();
 
-window.__tasmee = { state, openPage, renderPage, showSummary, openPop, endSession, showScreen, locatePage, pageWords, paintLive, check, paintMarks };
+window.__tasmee = { state, openPage, renderPage, showSummary, openPop, endSession, showScreen, locatePage, pageWords, paintLive, check, paintMarks, locateTick, startRec, stopRec };
 window.__tasmee.testUrl = async (url, page) => {
   if (page) openPage(page);
   const blob = await (await fetch(url)).blob();
