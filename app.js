@@ -2443,7 +2443,7 @@ function bind() {
   $('drawerClose').onclick = closeDrawer;
   $('drawerBack').onclick = closeDrawer;
   $('drTheme').onclick = () => { $('themeBtn') && null; const el = document.documentElement; const next = el.dataset.theme === 'night' ? 'day' : 'night'; el.dataset.theme = next; localStorage.setItem('tasmee.theme', next); };
-  if ($('listenBack')) $('listenBack').onclick = () => { listenStop = true; if (state.listenAudio) { try { state.listenAudio.pause(); } catch (e) {} } showScreen('tabMenu'); };
+  if ($('listenBack')) $('listenBack').onclick = () => { listenStop = true; if (state.listenAudio) { try { state.listenAudio.pause(); } catch (e) {} } showTab('tabMenu'); };
   if ($('listenStart')) $('listenStart').onclick = () => { startListening(); };
   $('drLog').onclick = () => { closeDrawer(); showScreen('log'); };
   $('drPlan').onclick = () => { closeDrawer(); if (state.page) showScreen('session'); };
