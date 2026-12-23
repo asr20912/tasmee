@@ -41,23 +41,75 @@ async function fetchCached(url, label, part) {
       }
     } catch (e) {}
   }
+  // تنزيل بالأجزاء (Range) — لو النت قطع أو المستخدم قفل، المرة الجاية بيكمّل من حيث وقف
+  const CHUNK = 4 * 1024 * 1024;
+  let total = 0;
+  try {
+    const probe = await fetch(url, { headers: { Range: 'bytes=0-0' } });
+    if (probe.status === 206) {
+      const cr = probe.headers.get('content-range') || '';
+      const m = cr.match(/\/(\d+)/);
+      if (m) total = Number(m[1]);
+    }
+  } catch (e) { total = 0; }
+
+  let out;
+  if (total > 0) {
+    out = new Uint8Array(total);
+    const n = Math.ceil(total / CHUNK);
+    const chunkKey = (i) => url + '#part' + i;
+    let had = 0;
+    for (let i = 0; i < n; i++) {
+      const from = i * CHUNK;
+      const to = Math.min(total - 1, from + CHUNK - 1);
+      let bytes = null;
+      if (cache) {
+        const hit = await cache.match(chunkKey(i), { ignoreVary: true });
+        if (hit) { try { bytes = new Uint8Array(await hit.arrayBuffer()); } catch (e) { bytes = null; } }
+      }
+      if (bytes && bytes.length) had += bytes.length;
+      else {
+        const res = await fetch(url, { headers: { Range: 'bytes=' + from + '-' + to } });
+        if (res.status !== 206 && res.status !== 200) throw new Error('فشل تنزيل ' + label + ': HTTP ' + res.status);
+        bytes = new Uint8Array(await res.arrayBuffer());
+        if (cache) { try { await cache.put(chunkKey(i), new Response(bytes.slice(0), { headers: { 'Content-Type': 'application/octet-stream' } })); } catch (e) {} }
+      }
+      out.set(bytes.subarray(0, Math.min(bytes.length, total - from)), from);
+      const gotMb = Math.round((from + bytes.length) / 1048576);
+      if (gotMb !== fetchCached._lastMb) {
+        fetchCached._lastMb = gotMb;
+        say('progress', { msg: 'تنزيل الموديل ' + gotMb + ' ميجا' + (had ? ' (بيكمّل من اللي اتنزّل قبل كده)' : ''), pct: Math.min(0.88, part + ((from + bytes.length) / total) * 0.85) });
+      }
+    }
+    for (let i = 0; i < n; i++) { try { if (cache) await cache.delete(chunkKey(i)); } catch (e) {} }
+    modelBytes += total;
+    if (cache) {
+      try { await cache.put(url, new Response(out.slice(0), { headers: { 'Content-Type': 'application/octet-stream' } })); }
+      catch (e) {
+        say('quota', { msg: String((e && e.name) || e) });
+        try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e2) {}
+      }
+    }
+    return out;
+  }
+
   const res = await fetch(url);
   if (!res.ok) throw new Error('فشل تنزيل ' + label + ': HTTP ' + res.status);
-  const total = Number(res.headers.get('content-length') || 0);
+  const totalLen = Number(res.headers.get('content-length') || 0);
   const chunks = []; let got = 0;
   const reader = res.body.getReader();
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
     chunks.push(value); got += value.length;
-    const frac = total ? got / total : 0.5;
+    const frac = totalLen ? got / totalLen : 0.5;
     const mb = Math.round(got / 1048576);
     if (mb !== fetchCached._lastMb) {
       fetchCached._lastMb = mb;
       say('progress', { msg: 'تنزيل الموديل ' + mb + ' ميجا', pct: Math.min(0.88, part + frac * 0.85) });
     }
   }
-  const out = new Uint8Array(got); let off = 0;
+  out = new Uint8Array(got); let off = 0;
   for (const c of chunks) { out.set(c, off); off += c.length; }
   modelBytes += got;
   if (cache) {
