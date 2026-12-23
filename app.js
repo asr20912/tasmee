@@ -382,7 +382,11 @@ function showScreen(name) {
   if (name === 'home') renderHome();
   if (name === 'log') renderLog();
   setTimeout(() => { try { auditImages(name); } catch (e) {} }, 400);
-  if (name === 'techlog') renderTechLog();
+  if (name === 'techlog') {
+    try { localStorage.setItem('tasmee.logSeen', String((window.__logRead ? window.__logRead() : []).length)); } catch (e) {}
+    const lb = $('logBadge'); if (lb) lb.hidden = true;
+    renderTechLog();
+  }
   const onSession = name === 'session';
   $('hideBtn').hidden = !onSession;
   $('prevBtn').hidden = !onSession;
@@ -1090,8 +1094,8 @@ function renderHome() {
   const q = ($('search').value || '').trim();
   list.innerHTML = '';
   const last = Number(localStorage.getItem('tasmee.lastPage') || 0);
-  if (last && state.mushaf[String(last)]) {
-    const pg = state.mushaf[String(last)] || {};
+  if (last && hasMushaf() && state.mushaf[String(last)]) {
+    const pg = (state.mushaf && state.mushaf[String(last)]) || {};
     const chs = [...new Set(pageWords(last).map((w) => Number(w.loc.split(':')[0])))];
     const nm = chs.map((x) => (state.quran.chapters[x - 1] || [0, ''])[1]).filter(Boolean).join(' – ');
     $('continueCard').hidden = false;
@@ -1680,7 +1684,9 @@ function renderPage() {
   $('pbSurah').textContent = title || ('صفحة ' + ar(n));
   const meta = `صفحة ${ar(n)}` + (pg.juz ? ` | الجزء ${ar(pg.juz)}` : '') + (pg.hizb ? ` | الحزب ${ar(pg.hizb)}` : '');
   $('pbMeta').textContent = meta;
+  const _hint = !state.ready && !state.modelStarted;
   setMic(state.ready ? 'اضغط المايك واقرأ' : (state.modelStarted ? `بنزّل الموديل الصوتي ${ar(state.modelPct || 0)}٪…` : 'الموديل الصوتي مش متحمّل — دوس المايك عشان ينزّل'));
+  try { const ml = $('micline'); if (ml) ml.style.color = (_hint || state.ready) ? 'var(--muted)' : ''; } catch (e) {}
   const first = words[0] ? words[0].loc.split(':').map(Number) : null;
   $('reciterAudio').src = first ? reciterUrl(first[0], first[1]) : '';
   fitSheet();
