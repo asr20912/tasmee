@@ -27,7 +27,7 @@ async function fetchCached(url, label, part, expect) {
         try { await cache.delete(hit.url || url, { ignoreVary: true }); } catch (e) {}
       } else {
         modelBytes += buf.byteLength;
-        say('log', { kind: 'model', msg: 'الموديل موجود على الجهاز (' + Math.round(buf.byteLength / 1048576) + ' ميجا) — بيفتح من الكاش' });
+        say('log', { kind: 'model', msg: 'openModel(fromCache=true, ' + Math.round(buf.byteLength / 1048576) + 'MB) → ok' });
         say('progress', { msg: 'الموديل موجود على الجهاز — بيفتح من الكاش', pct: part, cached: true });
         return new Uint8Array(buf);
       }
@@ -66,7 +66,7 @@ async function fetchCached(url, label, part, expect) {
     const n = Math.ceil(total / CHUNK);
     const chunkKey = (i) => url + '?tasmee_part=' + i;
     let had = 0;
-    say('log', { kind: 'model', msg: 'تنزيل الموديل: ' + n + ' جزء × ٤ ميجا (إجمالي ' + Math.round(total / 1048576) + ' ميجا)' });
+    say('log', { kind: 'model', msg: 'downloadModel(parts=' + n + ', size=' + Math.round(total / 1048576) + 'MB) → start' });
     for (let i = 0; i < n; i++) {
       const from = i * CHUNK;
       const to = Math.min(total - 1, from + CHUNK - 1);
@@ -88,7 +88,7 @@ async function fetchCached(url, label, part, expect) {
             break;
           } catch (e) {
             lastErr = e;
-            say('log', { kind: 'model', msg: 'فشل تنزيل الجزء ' + (i + 1) + '/' + n + ' (محاولة ' + attempt + '/٣): ' + (e && e.message || e) });
+            say('log', { kind: 'model', msg: 'fail(downloadModel, part=' + (i + 1) + '/' + n + ', attempt=' + attempt + ') → ' + (e && e.message || e) });
             say('retry', { attempt: attempt, part: i + 1, of: n, msg: (e && e.message) || String(e) });
             if (attempt < 3) await new Promise((r) => setTimeout(r, attempt * 1500));
           }
@@ -98,7 +98,7 @@ async function fetchCached(url, label, part, expect) {
       }
       out.set(bytes.subarray(0, Math.min(bytes.length, total - from)), from);
       const gotMb = Math.round((from + bytes.length) / 1048576);
-      if (i === 0 || i === n - 1 || i % 8 === 0) say('log', { kind: 'model', msg: 'الجزء ' + (i + 1) + '/' + n + ' خلص — ' + gotMb + ' ميجا مستلم' });
+      if (i === 0 || i === n - 1 || i % 8 === 0) say('log', { kind: 'model', msg: 'downloadModel(part=' + (i + 1) + '/' + n + ') → ' + gotMb + 'MB' });
       if (gotMb !== fetchCached._lastMb) {
         fetchCached._lastMb = gotMb;
         say('progress', { msg: 'تنزيل الموديل ' + gotMb + ' ميجا' + (had ? ' (بيكمّل من اللي اتنزّل قبل كده)' : ''), pct: Math.min(0.88, part + ((from + bytes.length) / total) * 0.85) });
