@@ -1,14 +1,11 @@
-/* Web Worker: تحميل الموديل + كل التحليل هنا. الـmain thread مبيحسبش حاجة. */
-importScripts('vendor/ort/ort.min.js', 'asr-classic.js');
+/* Web Worker: تحميل الموديل + كل التحليل هنا (NeMo FastConformer CTC). */
+importScripts('vendor/ort/ort.min.js', 'ctc.js');
 
-const MODEL_CACHE = 'tasmee-model-v1';
-const HF = 'https://huggingface.co/shahlarious/next-ayah-models/resolve/main/tarteel-base/';
-const FILES = {
-  encoder: HF + 'tarteel-base-encoder.int8.onnx',
-  decoder: HF + 'tarteel-base-decoder.int8.onnx',
-  tokens: HF + 'tarteel-base-tokens.txt',
-};
-let asr = null, ready = false, gen = 0;
+const MODEL_CACHE = 'tasmee-model-v2';
+const HF = 'https://huggingface.co/shahlarious/next-ayah-models/resolve/main/nvidia-fastconformer-ar/';
+const FILES = { model: HF + 'model.int8.onnx', tokens: HF + 'tokens.txt' };
+
+let sess = null, tokMap = null, ready = false, gen = 0;
 
 function say(type, extra) { self.postMessage(Object.assign({ type }, extra || {})); }
 
@@ -17,7 +14,7 @@ async function fetchCached(url, label, part) {
   try { cache = await caches.open(MODEL_CACHE); } catch (e) { cache = null; }
   if (cache) {
     const hit = await cache.match(url);
-    if (hit) { say('progress', { msg: `تحميل الموديل من الكاش (${label})`, pct: part }); return new Uint8Array(await hit.arrayBuffer()); }
+    if (hit) { say('progress', { msg: 'تحميل الموديل من الكاش', pct: part }); return new Uint8Array(await hit.arrayBuffer()); }
   }
   const res = await fetch(url);
   if (!res.ok) throw new Error('فشل تنزيل ' + label + ': HTTP ' + res.status);
@@ -29,7 +26,7 @@ async function fetchCached(url, label, part) {
     if (done) break;
     chunks.push(value); got += value.length;
     const frac = total ? got / total : 0.5;
-    say('progress', { msg: `تنزيل الموديل (${label}) ${Math.round(got / 1048576)} ميجا`, pct: Math.min(0.99, (part + frac * 0.33)) });
+    say('progress', { msg: 'تنزيل الموديل ' + Math.round(got / 1048576) + ' ميجا', pct: Math.min(0.88, part + frac * 0.85) });
   }
   const out = new Uint8Array(got); let off = 0;
   for (const c of chunks) { out.set(c, off); off += c.length; }
@@ -43,20 +40,15 @@ async function init() {
     ort.env.wasm.wasmPaths = new URL('vendor/ort/', self.location.href).href;
     ort.env.wasm.numThreads = 1;
     ort.env.logLevel = 'error';
-    say('progress', { msg: 'بنزّل الموديل…', pct: 0.02 });
-    const enc = await fetchCached(FILES.encoder, 'المشفّر', 0.02);
-    const dec = await fetchCached(FILES.decoder, 'المفكّك', 0.35);
-    const tokRes = await fetch(FILES.tokens);
-    if (!tokRes.ok) throw new Error('فشل تنزيل جدول الرموز: HTTP ' + tokRes.status);
-    const toks = await tokRes.text();
-    say('progress', { msg: 'تهيئة الموديل…', pct: 0.9 });
-    const mel = await (await fetch('models/mel_filters.json')).json();
-    asr = await WhisperASR.create(ort, {
-      encoder: enc, decoder: dec, tokens: toks, mel,
-      loadModel: (buf) => ort.InferenceSession.create(buf),
-    });
+    say('progress', { msg: 'بنزّل موديل التحليل…', pct: 0.02 });
+    const mdl = await fetchCached(FILES.model, 'الموديل', 0.02);
+    say('progress', { msg: 'بنزّل جدول الرموز…', pct: 0.9 });
+    const tokTxt = await (await fetch(FILES.tokens)).text();
+    tokMap = parseTokens(tokTxt);
+    say('progress', { msg: 'تهيئة الموديل…', pct: 0.94 });
+    sess = await ort.InferenceSession.create(mdl);
     ready = true;
-    say('ready', {});
+    say('ready', { inputs: sess.inputNames });
   } catch (e) {
     say('error', { name: e && e.name, message: (e && e.message) || String(e), stack: (e && e.stack) || '' });
   }
@@ -64,7 +56,7 @@ async function init() {
 
 self.onmessage = async (ev) => {
   const m = ev.data || {};
-  if (m.type === 'init') { if (!ready && !asr) init(); return; }
+  if (m.type === 'init') { if (!ready && !sess) init(); return; }
   if (m.type === 'cancel') { gen++; say('cancelled', {}); return; }
   if (m.type === 'transcribe') {
     const my = m.gen;
@@ -72,9 +64,15 @@ self.onmessage = async (ev) => {
     try {
       const audio = new Float32Array(m.audio);
       const t0 = performance.now();
-      const r = await asr.transcribe(audio, m.short ? { short: true } : {});
+      const r = neMel(audio);
+      const feeds = {};
+      feeds[sess.inputNames[0]] = new ort.Tensor('float32', r.mel, [1, 80, r.T]);
+      if (sess.inputNames[1]) feeds[sess.inputNames[1]] = new ort.Tensor('int64', BigInt64Array.from([BigInt(r.T)]), [1]);
+      const out = await sess.run(feeds);
+      const lg = out[sess.outputNames[0]];
+      const text = ctcDecode(lg.data, lg.dims, tokMap);
       if (my !== gen) { say('result', { id: m.id, text: '', gen: my, stale: true }); return; }
-      say('result', { id: m.id, text: r.text || '', gen: my, ms: Math.round(performance.now() - t0) });
+      say('result', { id: m.id, text: text || '', gen: my, ms: Math.round(performance.now() - t0) });
     } catch (e) {
       say('result', { id: m.id, text: '', gen: my, error: (e && e.message) || String(e) });
     }
