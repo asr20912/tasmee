@@ -224,7 +224,7 @@ async function ensurePageFont(n) {
   }
 }
 
-const SHEET_W = 600, SHEET_H = 840;
+const SHEET_W = 600, SHEET_H = 840, SHEET_PAGES = 3;
 function fitSheet() {
   const stage = $('stage'), sheet = $('sheet');
   if (!stage || !sheet) return;
@@ -243,7 +243,7 @@ function fitSheet() {
     spacer.id = 'sheetSpacer';
     stage.appendChild(spacer);
   }
-  spacer.style.height = Math.round(SHEET_H * scale) + 'px';
+  spacer.style.height = Math.round(SHEET_H * SHEET_PAGES * scale) + 'px';
   spacer.style.width = '1px';
   state.sheetScale = scale;
 }
@@ -1174,6 +1174,14 @@ function renderPage() {
       f2.setAttribute('src', want2);
     }
   }
+  const f3 = $('mushaf3');
+  if (f3) {
+    const want3 = 'madani/index.html?p=' + Math.min(604, n + 2);
+    if (f3.getAttribute('src') !== want3) {
+      f3.onload = () => { try { const w = f3.contentWindow; if (w && w.setDark) w.setDark(document.documentElement.dataset.theme === 'night'); } catch (e) {} };
+      f3.setAttribute('src', want3);
+    }
+  }
   if (frame.getAttribute('src') !== want) {
     frame.onload = () => {
       try {
@@ -1812,7 +1820,11 @@ function fillResultRows(res) {
       r.words[i].status = 'ok';
       state.corrections[state.page + ':' + i] = 'ok';
       removeFromLog(state.page, i);
-      recompute(r); paintMarks(); renderResultList(r); showSummary(r);
+      recompute(r);
+      if ($('errCount')) $('errCount').textContent = ar(r.bad);
+      if ($('revCount')) $('revCount').textContent = ar(r.review);
+      if ($('scoreVal')) $('scoreVal').textContent = ar(r.mastery) + '٪';
+      paintMarks(); renderResultList(r); showSummary(r);
     };
   });
 }
@@ -1867,6 +1879,10 @@ function placeWordMenu() {
   if (top < 8) { top = Math.min(window.innerHeight - ht - 8, r.top + r.height + gap); below = true; }
   el.style.left = left + 'px';
   el.style.top = top + 'px';
+  const rr = el.getBoundingClientRect();
+  if (rr.left < 8) el.style.left = '8px';
+  if (rr.right > window.innerWidth - 8) el.style.left = Math.max(8, window.innerWidth - rr.width - 8) + 'px';
+  if (rr.top < 8) el.style.top = '8px';
   el.classList.toggle('below', below);
   const arrow = $('wmArrow');
   if (arrow) {
