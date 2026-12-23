@@ -702,7 +702,6 @@ function renderTabs() {
             el.hidden = on;
             if (!on) { el.textContent = 'سمعت: ' + (cleanHyp(state.lastHyp) || '—'); }
           }
-          state._dbgH = null;
           placeDbg();
           setMic(on ? 'النص المتعرَّف عليه: مخفي' : 'النص المتعرَّف عليه: ظاهر');
           renderTabs();
