@@ -16,6 +16,10 @@ const MAX_TAKE = 100;
 
 const $ = (id) => document.getElementById(id);
 
+window.__timing = {};
+const tmark = (k) => { try { window.__timing[k] = Math.round(performance.now()); } catch (e) {} };
+tmark('boot');
+
 const state = {
   quran: null,
   mushaf: null,
@@ -1010,7 +1014,7 @@ function attachWorker(w) {
     if (m.type === 'ready') { state.modelInfo = { ms: m.modelMs, bytes: m.modelBytes, fromCache: m.fromCache }; }
     if (m.type === 'quota') { setMic('مساحة التخزين مش كفاية — مسحنا كاش قديم'); return; }
     if (m.type === 'ready') {
-      workerReady = true; state.ready = true;
+      workerReady = true; state.ready = true; tmark('model');
       $('modelBar').classList.add('done');
       setMic('جاهز. اضغط المايك واقرأ — وأنا هلاقي الصفحة لوحدي.');
       if (state.pendingRec) { state.pendingRec = false; startRec(!state.pagePicked); }
@@ -1331,6 +1335,7 @@ function renderPage() {
         const w = frame.contentWindow;
         if (w && w.setDark) w.setDark(document.documentElement.dataset.theme === 'night');
       } catch (e) {}
+      tmark('iframe');
       paintMarks(); fitSheet();
     };
     frame.setAttribute('src', want);
@@ -2609,9 +2614,11 @@ function bind() {
   bind();
   obBind();
   await loadData();
+  tmark('data');
   renderHome();
   const last = Number(localStorage.getItem('tasmee.lastPage') || 0);
   openPage(last >= 1 && last <= 604 ? last : 1);
+  tmark('page');
   state.pagePicked = false;
   // الموديل يتجهّز في الخلفية بعد أول رسم — مش قبل الصفحة
   const bootModel = () => { try { initModel(); } catch (e) { console.error(e); } };
@@ -2620,6 +2627,7 @@ function bind() {
   try {
     if (localStorage.getItem('tasmee.onboarded') !== '1') { showScreen('onboarding'); obShow(0); }
     else showTab('tabDashboard');   // نبدأ على اللوحة بالشريط السفلي (زي ترتيل) — مش جوّه القارئ
+    tmark('tabs');
   } catch (e) {}
 })();
 
