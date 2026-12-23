@@ -87,27 +87,45 @@ function showDataError(which) {
 }
 
 async function loadData() {
-  const q = await loadJsonRetry('quran.json');
-  const m = await loadJsonRetry('mushaf_full.json');
-  if (!q || !m) {
-    if (window.__log) window.__log('data', 'fail(loadData) → quran=' + !!q + ' mushaf=' + !!m, '', true);
-    showDataError(!q ? 'quran.json' : 'mushaf_full.json');
-    return false;
-  }
-  state.quran = q;
-  state.mushaf = m;
-  try { state.bands = await fetch('surah_bands.json').then((r) => r.json()); } catch (e) { state.bands = {}; }
-  for (const [n, pg] of Object.entries(m)) {
-    for (const line of pg.lines) {
-      if (line.t !== 'x') continue;
-      for (const [loc] of line.w) {
-        const s = loc.split(':')[0];
-        if (!state.surahPage[s]) state.surahPage[s] = Number(n);
-      }
+  // كل ملف لوحده: أول ما يوصل بيتعيّن وبيترسم — مفيش انتظار لملف تاني
+  const qP = loadJsonRetry('quran.json').then((q) => {
+    if (q && q.chapters && q.chapters.length) {
+      state.quran = q;
+      if (window.__log) window.__log('data', 'state.quran=ok (' + q.chapters.length + ' سورة)');
+      try { renderTabs(); renderHome(); } catch (e) { if (window.__log) window.__log('ui', 'fail(renderAfterQuran) → ' + e.message, '', true); }
+    } else if (window.__log) {
+      window.__log('data', 'fail(loadData, quran) → محتوى غير صالح', '', true);
     }
-  }
-  buildIndex();
-  return true;
+    return q;
+  });
+  const mP = loadJsonRetry('mushaf_full.json').then((m) => {
+    const n = m ? Object.keys(m).length : 0;
+    if (n > 100) {
+      state.mushaf = m;
+      if (window.__log) window.__log('data', 'state.mushaf=ok (' + n + ' صفحة)');
+      try {
+        for (const [pg, page] of Object.entries(m)) {
+          for (const line of page.lines) {
+            if (line.t !== 'x') continue;
+            for (const w of line.w) {
+              const su = String(w[0]).split(':')[0];
+              if (!state.surahPage[su]) state.surahPage[su] = Number(pg);
+            }
+          }
+        }
+        buildIndex();
+        if (state.page) renderPage();
+        renderTabs();
+      } catch (e) { if (window.__log) window.__log('data', 'fail(buildIndex) → ' + e.message, '', true); }
+    } else if (window.__log) {
+      window.__log('data', 'fail(loadData, mushaf) → محتوى غير صالح', '', true);
+    }
+    return m;
+  });
+  try { state.bands = await fetch('surah_bands.json').then((r) => r.json()); } catch (e) { state.bands = {}; }
+  const [q, m] = await Promise.all([qP, mP]);
+  if (!q && !m) showDataError('quran.json + mushaf_full.json');
+  return !!(q || m);
 }
 
 let beepCtx = null;
@@ -535,7 +553,7 @@ function paintBoot() {
     const mushafDone = mushafBundle.ready || mushafBundle.total === 0;
     const modelDone = !!state.ready;
     const wasHidden = box.hidden;
-    box.hidden = mushafDone && modelDone;
+    box.hidden = true;  // البوابة مابتغطيش التطبيق — التقدّم بيبان في سطر الموديل والسجل
     if (box.hidden && !wasHidden && window.__log) window.__log('boot', 'خلص التحميل — الشاشة اتقفلت (مصحف ' + (mushafDone ? '١٠٠' : 'ناقص') + '٪، موديل ' + (modelDone ? '١٠٠' : 'ناقص') + '٪)');
     if ($('bootNote')) $('bootNote').textContent = (mushafDone && !modelDone) ? 'خلص المصحف — فاضل موديل الصوت' : (!mushafDone && modelDone ? 'خلص الموديل — فاضل المصحف' : '');
   }
@@ -1095,9 +1113,9 @@ function renderHome() {
 
   if (/^\d+$/.test(q)) {
     const n = Number(q);
-    if (n >= 1 && n <= 604) addRow(`صفحة ${ar(n)}`, (state.mushaf[String(n)] || {}).surah || '', n);
+    if (n >= 1 && n <= 604) addRow(`صفحة ${ar(n)}`, ((state.mushaf && state.mushaf[String(n)]) || {}).surah || '', n);
   }
-  for (const [id, name, count] of state.quran.chapters) {
+  for (const [id, name, count] of ((state.quran && state.quran.chapters) || [])) {
     if (q && !name.includes(q)) continue;
     addRow(name, `${ar(count)} آية · صفحة ${ar(state.surahPage[String(id)] || 0)}`, state.surahPage[String(id)]);
   }
@@ -1536,7 +1554,6 @@ function wavBlob(audio, from, to) {
 
 /* ---------------- الصفحة ---------------- */
 function openPage(n) {
-  if (!state.mushaf) { if (window.__log) window.__log('page', 'fail(openPage, page=' + n + ') → mushaf=null', '', true); showDataError('mushaf_full.json'); return; }
   state.lastMarks = {};
   state.pageTurnAt = Date.now(); state.liveIdx = null; state.liveWords = 0;
   if (!n || !state.mushaf[String(n)]) return;
@@ -1605,11 +1622,10 @@ function bindSwipe() {
 }
 
 function renderPage() {
-  if (!state.mushaf) { if (window.__log) window.__log('page', 'fail(renderPage) → mushaf=null', '', true); return; }
   const n = state.page;
-  const pg = state.mushaf[String(n)] || { lines: [] };
+  const pg = (state.mushaf && state.mushaf[String(n)]) || { lines: [] };
   const frame = $('mushaf');
-  const words = pageWords(n);
+  const words = state.mushaf ? pageWords(n) : [];
   const want = 'madani/index.html?p=' + n;
   const f2 = $('mushaf2');
   if (f2) {
@@ -1769,11 +1785,6 @@ async function playPage() {
 
 /* ---------------- التسجيل ---------------- */
 async function startRec(locate = false) {
-  if (!mushafBundle.ready && mushafBundle.total > 0) {
-    const p = Math.round((mushafBundle.done / mushafBundle.total) * 100);
-    setMic('لسه بيتحمّل المصحف ' + ar(p) + '٪ — استنى يخلص');
-    return;
-  }
   saveResume();
   state.errBeeped = false;
   beep('start'); buzz(30);
@@ -2972,9 +2983,9 @@ function bind() {
 (async function main() {
   bind();
   obBind();
-  const okData = await loadData();
+  // البيانات تتحمّل في الخلفية — الشل والتابات بتظهر فورًا
+  loadData().catch((e) => { if (window.__log) window.__log('data', 'fail(loadData) → ' + ((e && e.message) || e), '', true); });
   tmark('data');
-  if (!okData) { if (window.__log) window.__log('boot', 'fail(loadData) → شاشة بيانات ناقصة'); return; }
   renderHome();
   const last = Number(localStorage.getItem('tasmee.lastPage') || 0);
   openPage(last >= 1 && last <= 604 ? last : 1);
@@ -2982,10 +2993,10 @@ function bind() {
   state.pagePicked = false;
   // الموديل يتجهّز في الخلفية بعد أول رسم — مش قبل الصفحة
   const bootModel = () => { try { initModel(); } catch (e) { console.error(e); } };
-  if (window.requestIdleCallback) requestIdleCallback(bootModel, { timeout: 2000 });
-  else setTimeout(bootModel, 900);
+  if (window.requestIdleCallback) requestIdleCallback(bootModel, { timeout: 6000 });
+  else setTimeout(bootModel, 3000);
   paintBoot();
-  setTimeout(() => { try { ensureMushafBundle(); } catch (e) {} }, 600);
+  setTimeout(() => { try { ensureMushafBundle(); } catch (e) {} }, 20000);
   try {
     if (localStorage.getItem('tasmee.onboarded') !== '1') { showScreen('onboarding'); obShow(0); }
     else showTab('tabDashboard');   // نبدأ على اللوحة بالشريط السفلي (زي ترتيل) — مش جوّه القارئ
