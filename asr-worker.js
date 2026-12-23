@@ -87,7 +87,7 @@ async function downloadLocalChunks(url, label, part) {
             lastTick = now;
             const mb = (got / 1048576);
             const bps = got / Math.max(0.5, (now - t0) / 1000);
-            const doneAll = had + off + got;
+            const doneAll = off + got;
             const left = total - doneAll;
             const etaMin = bps > 0 ? Math.ceil(left / bps / 60) : 0;
             say('progress', {
