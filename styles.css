@@ -506,6 +506,7 @@ body.ob-mode .topbar, body.ob-mode .bottombar, body.ob-mode .tabbar { display: n
 .techrow .tm { flex: 1; min-width: 0; word-break: break-word; direction: rtl; unicode-bidi: plaintext; }
 .techrow .tt { flex: 0 0 auto; color: var(--muted); font-size: 10px; }
 .techrow.iserr { border-color: rgba(220,80,80,.45); }
+.techdump { width: 100%; min-height: 140px; margin: 0 0 8px; padding: 8px; border-radius: 10px; border: 1px solid var(--accent); background: var(--panel); color: var(--ink); font-size: 10px; line-height: 1.5; direction: ltr; text-align: left; white-space: pre; overflow: auto; }
 .techrow .k-boot, .techrow .k-data, .techrow .k-page, .techrow .k-ui { color: var(--accent); }
 .techrow .k-match, .techrow .k-rec, .techrow .k-sw { color: #7fb2ff; }
 
