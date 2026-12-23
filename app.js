@@ -579,6 +579,7 @@ function renderTabs() {
       ['قفل الجلسة على الصفحة الحالية', 'lock'],
       ['مستوى الصرامة: ' + ({ tolerant: 'متساهل', normal: 'عادي', strict: 'صارم' }[localStorage.getItem('tasmee.strictness') || 'normal']), 'strict'],
       ['أسلوب التلاوة: ' + (localStorage.getItem('tasmee.style') === 'mujawwad' ? 'مجوّد' : 'مرتّل'), 'style'],
+      ['عرض النص المُتعرَّف عليه: ' + (localStorage.getItem('tasmee.showHyp') === '1' ? 'ظاهر' : 'مخفي'), 'hyp'],
       ['حفظ البيانات الصوتية: ' + (localStorage.getItem('tasmee.keepAudio') === '1' ? 'محفوظ' : 'مؤقت'), 'audio'],
       ['القارئ الخارق: ' + (localStorage.getItem('tasmee.superReader') === '1' ? 'مفتوح' : 'مقفول'), 'super'],
       ['جلسات الاستماع', 'listen'],
@@ -650,6 +651,15 @@ function renderTabs() {
           renderTabs(); return;
         }
         if (k === 'listen') { showScreen('listen'); renderListen(); return; }
+        if (k === 'hyp') {
+          const on = localStorage.getItem('tasmee.showHyp') === '1';
+          localStorage.setItem('tasmee.showHyp', on ? '0' : '1');
+          const el = $('dbgText');
+          if (el) el.hidden = on;
+          setMic(on ? 'النص المتعرَّف عليه: مخفي' : 'النص المتعرَّف عليه: ظاهر');
+          renderTabs();
+          return;
+        }
         if (k === 'account') { setMic('تسميع بدون حساب: كل حاجة محفوظة على جهازك بس'); return; }
         if (k === 'switch') { setMic('مفيش حسابات في تسميع — مفيش حاجة تتبدّل'); return; }
         if (k === 'gift') {
@@ -1424,7 +1434,7 @@ async function startRec(locate = false) {
     setMic('', true);
 
     if (!locate) state.liveTimer = setInterval(alignTick, 4000);
-    else state.locateTimer = setInterval(locateTick, 1000);
+    else { state.locateTimer = setInterval(locateTick, 1000); setMic('بسمعك… بدوّر على الصفحة', true); }
 
     let speech = 0, silence = 0, started = false;
     const maxMs = MAX_TAKE * 1000;
@@ -1704,6 +1714,8 @@ function paintLiveText() {
   const ws = txt.split(/\s+/).filter(Boolean).slice(-14);
   el.hidden = false;
   el.innerHTML = ws.map((w, i) => '<span class="w' + (i === ws.length - 1 ? ' last' : '') + '">' + w + '</span>').join(' ');
+  const dbg = $('dbgText');
+  if (dbg && !dbg.hidden) dbg.textContent = 'سمعت: ' + txt;
 }
 
 function stopRec() {
@@ -2331,7 +2343,7 @@ function bind() {
         : 'بجهّز الموديل… هستنى ثانية وأبدأ لوحدي');
       return;
     }
-    startRec(!state.pagePicked);
+    startRec(!state.lockPage);
   };
   $('againBtn').onclick = () => { state.results = {}; state.corrections = {}; showScreen('session'); renderPage(); };
   $('keepBtn').onclick = () => { $('resultBar').hidden = true; showScreen('session'); renderPage(); setMic('كمّل من نفس المكان'); };
