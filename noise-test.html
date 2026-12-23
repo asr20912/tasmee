@@ -1,0 +1,42 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>ضوضاء</title>
+<style>body{background:#0b1020;color:#eee;font-family:system-ui;padding:14px;line-height:1.8}
+.r{background:#151b30;border:1px solid #26304d;border-radius:10px;padding:10px;margin:6px 0;white-space:pre-wrap}</style></head>
+<body><h3>اختبار الضوضاء</h3><div id="out"></div>
+<script>
+const out=document.getElementById('out');
+const t=(k,v)=>{const d=document.createElement('div');d.className='r';d.textContent=k+': '+v;out.appendChild(d);};
+function toWav(a){
+  const b=new ArrayBuffer(44+a.length*2), v=new DataView(b);
+  const ws=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i));};
+  ws(0,'RIFF');v.setUint32(4,36+a.length*2,true);ws(8,'WAVEfmt ');
+  v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,16000,true);v.setUint32(28,32000,true);
+  v.setUint16(32,2,true);v.setUint16(34,16,true);
+  ws(36,'data');v.setUint32(40,a.length*2,true);
+  for(let i=0;i<a.length;i++)v.setInt16(44+i*2,Math.max(-1,Math.min(1,a[i]))*32767,true);
+  return new Blob([b],{type:'audio/wav'});
+}
+(async()=>{
+  const T=window.__tasmee; const st=T.state;
+  const url='https://everyayah.com/data/Alafasy_128kbps/002006.mp3';
+  const buf=await (await fetch(url)).arrayBuffer();
+  const ctx=new AudioContext();
+  const dec=await ctx.decodeAudioData(buf);
+  const len=Math.ceil(dec.duration*16000);
+  const off=new OfflineAudioContext(1,len,16000);
+  const s=off.createBufferSource(); s.buffer=dec; s.connect(off.destination); s.start();
+  const a=(await off.startRendering()).getChannelData(0);
+  let p=0; for(let i=0;i<a.length;i++)p+=a[i]*a[i];
+  const rms=Math.sqrt(p/a.length);
+  for (const snr of [20,10,5]) {
+    const noiseRms=rms/Math.pow(10,snr/20);
+    const mix=new Float32Array(a.length);
+    let seed=42;
+    for(let i=0;i<a.length;i++){seed=(seed*1103515245+12345)&0x7fffffff;mix[i]=a[i]+((seed/0x7fffffff)*2-1)*noiseRms*1.7;}
+    st.page=3; st.locate=false;
+    await T.check(toWav(mix));
+    t('SNR '+snr+'dB', st.lastHyp||'(فاضي)');
+  }
+  t('خلص','—');
+})();
+</script></body></html>
