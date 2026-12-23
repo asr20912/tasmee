@@ -2848,7 +2848,27 @@ function bind() {
         document.body.removeChild(ta);
       } catch (e) { ok = false; }
     }
-    setMic(ok ? 'اتنسخ السجل (' + (window.__logRead ? window.__logRead().length : 0) + ' حدث) — الصقه في واتساب' : 'مقدرتش أنسخ — السجل ظاهر تحت، حدده بإيدك');
+    const dump = $('techDump');
+    if (dump) {
+      dump.value = txt;
+      dump.hidden = ok;
+      if (!ok) { try { dump.focus(); dump.select(); dump.setSelectionRange(0, txt.length); } catch (e) {} }
+    }
+    setMic(ok ? 'اتنسخ السجل (' + (window.__logRead ? window.__logRead().length : 0) + ' حدث) — الصقه في واتساب' : 'مقدرتش أنسخ — السجل مفتوح تحت ومحدد، اضغط مطوّل وانسخ، أو نزّله ملف');
+  };
+  if ($('techSave')) $('techSave').onclick = () => {
+    try {
+      const txt = window.__logText ? window.__logText() : '';
+      const blob = new Blob([txt], { type: 'text/plain;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'tasmee-log-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.txt';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { try { URL.revokeObjectURL(a.href); a.remove(); } catch (e) {} }, 2000);
+      setMic('السجل اتنزّل كملف نصي');
+      if (window.__log) window.__log('ui', 'تنزيل السجل كملف نصي');
+    } catch (e) { setMic('مقدرتش أنزّل الملف — استخدم زرار النسخ'); }
   };
   if ($('techClear')) $('techClear').onclick = () => { if (window.__logClear) window.__logClear(); renderTechLog(); setMic('اتمسح السجل'); };
   $('drPlan').onclick = () => { closeDrawer(); if (state.page) showScreen('session'); };
