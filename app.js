@@ -262,6 +262,7 @@ async function fetchFontBlob(u) {
     const r = await fetch(u);
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const b = await r.blob();
+    if (b.size < 20000) { if (window.__log) window.__log('font', 'fail(loadFont, ' + u.split('/').pop() + ') → ' + b.size + 'B صغير جدًا', '', true); return null; }
     try { const c2 = await caches.open(MUSHAF_CACHE); await c2.put(u, new Response(b.slice(0), { headers: { 'Content-Type': 'font/woff2' } })); } catch (e) {}
     return { blob: b, from: 'net' };
   } catch (e) { return null; }
@@ -523,7 +524,7 @@ function renderTechLog() {
 }
 
 /** حزمة المصحف: نص الصفحات + الفهرس + خطوط QCF — تنزيل مرة واحدة في كاش مستقل */
-const MUSHAF_CACHE = 'tasmee-mushaf-v2';
+const MUSHAF_CACHE = 'tasmee-mushaf-v3';
 const mushafBundle = { done: 0, total: 0, ready: false, busy: false };
 
 function paintBoot() {
