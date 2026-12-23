@@ -1,0 +1,64 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>اختبار تسميع</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0b1020;color:#eee;padding:14px;line-height:1.8}
+h1{font-size:17px;color:#e5c76b}
+.r{background:#151b30;border:1px solid #26304d;border-radius:10px;padding:10px;margin:8px 0;white-space:pre-wrap}
+.ok{color:#4ade80}.bad{color:#f87171}.warn{color:#fbbf24}
+button{font:inherit;padding:14px;width:100%;border-radius:10px;border:0;background:#e5c76b;color:#0b1020;font-weight:700;margin:8px 0}
+</style></head><body>
+<h1>اختبار التحليل من ملف</h1>
+<div id="out"></div>
+<button id="go">شغّل الاختبار (آية من ملف mp3)</button>
+<script>
+const out=document.getElementById('out');
+const t=(k,v,c)=>{const d=document.createElement('div');d.className='r '+(c||'');d.textContent=k+' : '+v;out.appendChild(d);};
+let w=null, ready=false, id=0; const pend=new Map();
+function start(){
+  w=new Worker('asr-worker.js');
+  w.onmessage=(e)=>{const m=e.data||{};
+    if(m.type==='progress'){t('تنزيل/تهيئة', m.msg+' '+Math.round((m.pct||0)*100)+'%');}
+    if(m.type==='ready'){ready=true;t('المحرّك','جاهز','ok');
+      if(m.shapes) t('أشكال المدخلات', JSON.stringify(m.shapes));}
+    if(m.type==='error'){t('خطأ المحرّك',(m.name||'')+' | '+(m.message||'')+'\n'+(m.stack||''),'bad');}
+    if(m.type==='result'){const p=pend.get(m.id);if(p){pend.delete(m.id);p(m);}}
+  };
+  w.onerror=(e)=>{t('انهيار الـworker', e.message||'؟','bad');};
+  w.postMessage({type:'init'});
+}
+function tr(audio, short){
+  return new Promise((res)=>{const i=++id;pend.set(i,res);
+    const c=audio.slice(); w.postMessage({type:'transcribe',id:i,gen:0,short:!!short,audio:c},[c.buffer]);
+    setTimeout(()=>{if(pend.has(i)){pend.delete(i);res({text:'',error:'timeout'})}},300000);});
+}
+document.getElementById('go').onclick=async()=>{
+  const url='https://everyayah.com/data/Alafasy_128kbps/001001.mp3';
+  try{
+    const t0=performance.now();
+    const buf=await (await fetch(url)).arrayBuffer();
+    t('تنزيل الملف', (buf.byteLength/1024).toFixed(0)+' كيلو في '+Math.round(performance.now()-t0)+' مللي','ok');
+    const ctx=new AudioContext();
+    const dec=await ctx.decodeAudioData(buf);
+    const len=Math.ceil(dec.duration*16000);
+    const off=new OfflineAudioContext(1,len,16000);
+    const s=off.createBufferSource(); s.buffer=dec; s.connect(off.destination); s.start();
+    const audio=(await off.startRendering()).getChannelData(0).slice();
+    let rms=0; for(let i=0;i<audio.length;i++) rms+=audio[i]*audio[i];
+    rms=Math.sqrt(rms/audio.length);
+    t('المقطع', audio.length+' عينة = '+(audio.length/16000).toFixed(1)+' ثانية، RMS '+rms.toFixed(3)+'، معدل 16000','ok');
+    if(!ready){t('المحرّك','لسه بيجهز، استنى شوية وجرب تاني','warn');return;}
+    const t1=performance.now();
+    const r=await tr(audio);
+    const ms=Math.round(performance.now()-t1);
+    t('وقت التحليل', ms+' مللي ('+(audio.length/16000/(ms/1000)).toFixed(2)+'× سرعة الوقت الحقيقي)', ms<20000?'ok':'warn');
+    t('النص اللي طلع', r.text||'(فاضي)', r.text?'ok':'bad');
+    const w5 = audio.length > 80000 ? audio.subarray(audio.length-80000) : audio;
+    const t2=performance.now();
+    const r2=await tr(w5, true);
+    const ms2=Math.round(performance.now()-t2);
+    t('نافذة قصيرة ٥ ثواني', ms2+' مللي — النص: '+(r2.text||'(فاضي)')+(r2.error?(' | خطأ: '+r2.error):''), ms2<3000?'ok':'warn');
+    if(r.error) t('خطأ', r.error, 'bad');
+  }catch(e){t('فشل', (e&&e.message)||String(e),'bad');}
+};
+start();
+</script></body></html>
