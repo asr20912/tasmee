@@ -59,6 +59,37 @@ self.onmessage = async (ev) => {
   const m = ev.data || {};
   if (m.type === 'init') { if (!ready && !sess) init(); return; }
   if (m.type === 'cancel') { gen++; say('cancelled', {}); return; }
+  if (m.type === 'alignPages') {
+    try {
+      const t0 = performance.now();
+      const audio = new Float32Array(m.audio);
+      const r = neMel(audio);
+      const feeds = {};
+      feeds[sess.inputNames[0]] = new ort.Tensor('float32', r.mel, [1, 80, r.T]);
+      if (sess.inputNames[1]) feeds[sess.inputNames[1]] = new ort.Tensor('int64', BigInt64Array.from([BigInt(r.T)]), [1]);
+      const out = await sess.run(feeds);
+      const lg = out[sess.outputNames[0]];
+      const T = lg.dims[1], V = lg.dims[2];
+      const probs = new Float32Array(T * V);
+      logSoftmax(lg.data, T, V, probs);
+      const results = [];
+      for (const pg of (m.pages || [])) {
+        const labels = [], wordOf = [];
+        for (let w = 0; w < pg.words.length; w++) {
+          const ids = tokenizeWord(pg.words[w], tok2id);
+          if (!ids) continue;
+          for (const id of ids) { labels.push(id); wordOf.push(w); }
+        }
+        if (!labels.length) { results.push({ p: pg.p, norm: -1e9, consumed: 0 }); continue; }
+        const al = alignCTC(probs, T, V, labels, wordOf, { prefix: true, blank: 1024 });
+        results.push({ p: pg.p, norm: al.norm, consumed: al.consumed, labels: labels.length });
+      }
+      say('alignPages', { id: m.id, T: T, frameSec: audio.length / 16000 / T, results: results, ms: Math.round(performance.now() - t0) });
+    } catch (e) {
+      say('alignPages', { id: m.id, error: (e && e.message) || String(e) });
+    }
+    return;
+  }
   if (m.type === 'tokens') {
     try {
       const audio = new Float32Array(m.audio);
