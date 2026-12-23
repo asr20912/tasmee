@@ -91,8 +91,12 @@ export function align(ref, hyp) {
 const SUKUN = '\u0652';
 const SHADDA = '\u0651';
 
+const bareWord = (w) => [...w].filter((c) => !HARAKAT.has(c)).join('');
+
 function classify(refWord, hypWord) {
   if (refWord === hypWord) return 'exact';
+  // المحرّك مش بيطلع تشكيل: لو المسموع من غير حركات وباقي الحروف مطابقة، يبقى صح
+  if (![...hypWord].some((c) => HARAKAT.has(c)) && bareWord(refWord) === hypWord) return 'sukun';
   const a = refWord.replaceAll(SUKUN, '');
   const b = hypWord.replaceAll(SUKUN, '');
   if (a === b) return 'sukun';
