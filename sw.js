@@ -3,7 +3,7 @@
    - كاش الموديل tasmee-model-v1 ثابت ومبيتمسحش أبدًا
    - كل المسارات نسبية لـ self.registration.scope (يشتغل على الجذر وعلى /tasmee/) */
 const SCOPE = self.registration.scope;
-const VERSION = '2026-12-23.1931';
+const VERSION = '2026-12-23.1936';
 const APP_CACHE = 'tasmee-app-' + VERSION;
 const MODEL_CACHE = 'tasmee-model-v1';
 
@@ -65,18 +65,8 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  // الموديل: كاش ثابت أولًا، ومتحطّش في كاش التطبيق
-  if (url.hostname === 'huggingface.co' || /\.onnx$/i.test(url.pathname)) {
-    e.respondWith((async () => {
-      const cache = await caches.open(MODEL_CACHE);
-      const hit = await cache.match(req.url);
-      if (hit) return hit;
-      const res = await fetch(req);
-      if (res && res.ok) { try { await cache.put(req.url, res.clone()); } catch (err) {} }
-      return res;
-    })());
-    return;
-  }
+  // الموديل: بيعدّي على الشبكة عادي — الـworker هو اللي بيخزّنه في tasmee-model-v1 بنفسه
+  if (url.hostname === 'huggingface.co' || /\.onnx$/i.test(url.pathname)) return;
 
   const sameOrigin = url.origin === self.location.origin;
   const inScope = sameOrigin && url.href.startsWith(SCOPE);
