@@ -32,6 +32,10 @@ const state = {
   timer: null,
   urls: [],
   locate: false,
+  mode: 'recite',
+  paused: false,
+  silenceMs: 0,
+  speechMs: 0,
   index: null,
   pageNorm: null,
   locateTimer: null,
@@ -130,7 +134,10 @@ function locatePage(text) {
   scored.sort((a, b) => b.exact - a.exact || b.votes - a.votes);
   const best = scored[0], second = scored[1] || { exact: 0 };
   const need = Math.max(3, Math.ceil(q.length * 0.55));
-  const margin = best.exact >= second.exact + 2 || best.exact >= Math.ceil(second.exact * 1.35);
+  const tieBreak = best.exact === second.exact && best.votes >= Math.max(4, second.votes * 1.6);
+  const margin = best.exact > second.exact
+    ? (q.length < 10 ? true : (best.exact >= second.exact + 2 || best.exact >= Math.ceil(second.exact * 1.35)))
+    : tieBreak;
   const out = { page: null, best: best.page, score: best.exact, need: need, second: second.exact, words: q.length };
   if (best.exact >= need && margin) { out.page = best.page; out.kind = 'align'; }
   else out.reason = 'weak';
@@ -209,7 +216,8 @@ function showScreen(name) {
   $('hideBtn').hidden = !onSession;
   $('prevBtn').hidden = !onSession;
   $('nextBtn').hidden = !onSession;
-  $('mushafBtn').classList.toggle('on', onSession);
+  if ($('mushafBtn')) $('mushafBtn').classList.toggle('on', onSession);
+  if ($('resultBar')) $('resultBar').hidden = name !== 'result';
 }
 
 /* ---------------- الرئيسية ---------------- */
@@ -301,10 +309,39 @@ function modelBar(msg, pct) {
 let worker = null, workerReady = false, workerGen = 0, reqId = 0;
 const pending = new Map();
 
+const WORKER_MULT = Number(localStorage.getItem('tasmee.workerMult') || 0);
+
+/** لاختبار الأجهزة البطيئة: نفس المحرّك، بس الاستنتاج بيتم ببطء K× (بحرق وقت في الـworker) */
+async function patchedWorkerUrl(mult) {
+  let txt = await (await fetch('asr-worker.js')).text();
+  txt = txt.replace("importScripts('vendor/ort/ort.min.js', 'ctc.js')",
+    "importScripts('" + location.origin + "/vendor/ort/ort.min.js', '" + location.origin + "/ctc.js')");
+  txt = txt.replace("new URL('vendor/ort/', self.location.href).href", "('" + location.origin + "/vendor/ort/')");
+  txt += "\n(function(){var K=" + mult + ";if(!self.ort||K<=1)return;var c=ort.InferenceSession.create.bind(ort.InferenceSession);" +
+    "ort.InferenceSession.create=async function(){var s=await c.apply(null,arguments);var r=s.run.bind(s);" +
+    "s.run=async function(){var t0=performance.now();var o=await r.apply(null,arguments);var el=performance.now()-t0;" +
+    "var until=performance.now()+(K-1)*el;while(performance.now()<until){}return o;};return s;};})();\n";
+  return URL.createObjectURL(new Blob([txt], { type: 'text/javascript' }));
+}
+
 function startWorker() {
   if (worker) return worker;
+  if (WORKER_MULT > 1) {
+    patchedWorkerUrl(WORKER_MULT).then((u) => {
+      worker = new Worker(u);
+      attachWorker(worker);
+      worker.postMessage({ type: 'init' });
+    });
+    return null;
+  }
   worker = new Worker('asr-worker.js');
-  worker.onmessage = (ev) => {
+  attachWorker(worker);
+  worker.postMessage({ type: 'init' });
+  return worker;
+}
+
+function attachWorker(w) {
+  w.onmessage = (ev) => {
     const m = ev.data || {};
     if (m.type === 'progress') { modelBar(m.msg, (m.pct || 0)); return; }
     if (m.type === 'ready') {
@@ -337,13 +374,11 @@ function startWorker() {
       p.resolve(m);
     }
   };
-  worker.onerror = (e) => {
+  w.onerror = (e) => {
     workerReady = false; state.ready = false;
     setMic('حصل خطأ في المحرّك: ' + (e.message || 'خطأ غير معروف'));
     console.error('worker crash', e);
   };
-  worker.postMessage({ type: 'init' });
-  return worker;
 }
 
 function workerTranscribe(audio) {
@@ -531,6 +566,7 @@ function renderPage() {
   const first = words[0] ? words[0].loc.split(':').map(Number) : null;
   $('reciterAudio').src = first ? reciterUrl(first[0], first[1]) : '';
   fitSheet();
+  paintMarkIcon();
   setTimeout(paintMarks, 300);
   setTimeout(paintMarks, 1200);
 }
@@ -542,25 +578,56 @@ function paintMarks() {
   if (!win || !win.applyMarks) return;
   const marks = [];
   const words = pageWords(state.page);
-  const res = state.results[state.page];
+  const onResult = (document.querySelector('.screen.active') || {}).id === 'result';
+  const res = onResult ? state.results[state.page] : null;
   const live = state.liveWords || 0;
   for (let i = 0; i < words.length; i++) {
-    if (live > 0 && i === live - 1) { marks.push({ loc: words[i].loc, status: 'live' }); continue; }
+    const cur = live > 0 && i === live - 1;
     if (res && res.words[i]) {
       const st = res.words[i].status;
       if (st === 'review' || st === 'missing') { if (state.showMissing) marks.push({ loc: words[i].loc, status: 'miss' }); }
+      else if (st === 'harakat') marks.push({ loc: words[i].loc, status: 'tashkeel' });
       else if (st && st !== 'ok') marks.push({ loc: words[i].loc, status: 'bad' });
-    } else if (live > 0 && i === live - 1) {
-      marks.push({ loc: words[i].loc, status: 'live' });
+      else if (st === 'ok') marks.push({ loc: words[i].loc, status: 'ok' });
+    } else if (live > 0 && i < live - 1) {
+      marks.push({ loc: words[i].loc, status: 'ok' });
     }
+    if (cur) marks.push({ loc: words[i].loc, status: 'live' });
   }
   win.applyMarks(marks);
+}
+
+function setMode(m) {
+  state.mode = m;
+  const b = $('bigMic');
+  b.dataset.mode = m;
+  b.classList.toggle('listen', m === 'listen');
+  b.classList.toggle('test', m === 'test');
+  if (m === 'test') { state.hideVerses = true; renderPage(); }
+  setMic(m === 'listen' ? 'وضع الاستماع — اضغط الزر تسمع الصفحة'
+    : m === 'test' ? 'وضع الاختبار — الآيات مخفية، اقرأ من حفظك'
+    : 'وضع الترتيل — اضغط المايك واقرأ');
+}
+
+let pageAudio = null;
+async function playPage() {
+  const words = pageWords(state.page);
+  if (!words.length) return;
+  const [s, a] = words[0].loc.split(':').map(Number);
+  if (pageAudio) { try { pageAudio.pause(); } catch (e) {} }
+  pageAudio = new Audio(reciterUrl(s, a));
+  pageAudio.onended = () => setMic('خلصت التلاوة');
+  setMic('بسمعك التلاوة…');
+  try { await pageAudio.play(); } catch (e) { setMic('المتصفح منع التشغيل — دوس تاني'); }
 }
 
 /* ---------------- التسجيل ---------------- */
 async function startRec(locate = false) {
   if (!state.ready) { state.pendingRec = true; setMic(`الموديل لسه بينزل ${ar(state.modelPct || 0)}٪ — هبدأ لوحدي أول ما يخلص`); return; }
   state.locate = locate;
+  state.paused = false;
+  state.silenceMs = 0;
+  state.speechMs = 0;
   state.showMissing = false;
   state.liveStopped = false;
   state.liveWords = 0;
@@ -595,7 +662,7 @@ async function startRec(locate = false) {
     setMic(locate ? 'بيسمع… اقرأ وأنا بدوّر على الصفحة (التسجيل مش هيقف)' : 'بيسمع… اسكت لما تخلص الصفحة', true);
 
     if (!locate) state.liveTimer = setInterval(alignTick, 4000);
-    else state.locateTimer = setInterval(locateTick, 4000);
+    else state.locateTimer = setInterval(locateTick, 1000);
 
     let speech = 0, silence = 0, started = false;
     const maxMs = MAX_TAKE * 1000;
@@ -609,7 +676,8 @@ async function startRec(locate = false) {
       $('levelFill').style.width = Math.min(100, rms * 400) + '%';
       if (rms > 0.015) { started = true; speech += 100; silence = 0; }
       else if (started) silence += 100;
-      if ((started && silence > 2000) || speech > maxMs) stopRec();
+      if (started && silence > 30000) { pauseRec(); return; }
+      if (speech > maxMs) stopRec();
       else state.timer = setTimeout(tick, 100);
     };
     state.timer = setTimeout(tick, 100);
@@ -623,6 +691,43 @@ async function startRec(locate = false) {
     setMic(msg);
     console.error(e);
   }
+}
+
+function pauseRec() {
+  if (!state.rec) return;
+  state.paused = true;
+  clearInterval(state.liveTimer); state.liveTimer = null;
+  clearInterval(state.locateTimer); state.locateTimer = null;
+  const { rec } = state.rec;
+  try { if (rec.state === 'recording') rec.pause(); } catch (e) {}
+  setMic('موقّف مؤقتًا — دوس «متابعة» تكمل من نفس المكان');
+  $('pauseBar').hidden = false;
+  $('bigMic').classList.add('paused');
+}
+
+function resumeRec() {
+  if (!state.paused) return;
+  state.paused = false;
+  const { rec } = state.rec || {};
+  try { if (rec && rec.state === 'paused') rec.resume(); } catch (e) {}
+  $('pauseBar').hidden = true;
+  $('bigMic').classList.remove('paused');
+  if (state.locate) state.locateTimer = setInterval(locateTick, 1000);
+  else state.liveTimer = setInterval(alignTick, 4000);
+  setMic('كمّل قراءة…', true);
+  state.silenceMs = 0;
+  state.timer = setTimeout(function tick2() {
+    if (!state.rec || state.paused) return;
+    const analyser = state.rec.analyser, data = new Float32Array(analyser.fftSize);
+    analyser.getFloatTimeDomainData(data);
+    let sum = 0; for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
+    const rms = Math.sqrt(sum / data.length);
+    $('levelFill').style.width = Math.min(100, rms * 400) + '%';
+    if (rms > 0.015) { state.speechMs = (state.speechMs || 0) + 100; state.silenceMs = 0; }
+    else state.silenceMs = (state.silenceMs || 0) + 100;
+    if ((state.silenceMs || 0) > 30000) { pauseRec(); return; }
+    state.timer = setTimeout(tick2, 100);
+  }, 100);
 }
 
 function setMic(msg, live) {
@@ -661,9 +766,9 @@ async function locateTick() {
   try {
     const rate = state.audioCtx.sampleRate;
     let all = downsample(state.liveAudio, rate);
-    const cap = 30 * SR;
+    const cap = all.length < 10 * SR ? 6 * SR : 12 * SR;
     if (all.length > cap) all = all.subarray(all.length - cap);
-    if (all.length < 1.5 * SR) return;
+    if (all.length < 1.0 * SR) return;
     const { text } = await workerTranscribe(all);
     if (!text || !state.locate) return;
     state.lastHyp = text;
@@ -706,7 +811,15 @@ async function alignTick() {
     const al = await workerAlign(seg, slice.map((w) => wordsLetters(w.text).join('')), { prefix: true });
     if (!al || al.error || !al.words) return;
     let last = -1;
-    al.words.forEach((w, i) => { if (w.rs >= 0 && w.re >= 0) last = i; });
+    const maxWords = Math.max(3, Math.round(seg.length / SR * 2.6));
+    al.words.forEach((w, i) => {
+      if (i >= maxWords) return;
+      if (w.rs < 0 || w.re < 0) return;
+      const exp = wordsLetters(slice[i].text).join('');
+      const heard = w.heard ? wordsLetters(w.heard).join('') : '';
+      if (!heard || levRatio(exp, heard) < 0.5) return;
+      last = i;
+    });
     if (last >= 0) {
       const next = start + last + 1;
       if (next > (state.liveWords || 0)) { state.liveWords = next; paintLive(); }
@@ -774,6 +887,9 @@ function stopRec() {
   state.rec = null;
   $('levelFill').style.width = '0%';
   $('bigMic').classList.remove('rec');
+  $('bigMic').classList.remove('paused');
+  if ($('pauseBar')) $('pauseBar').hidden = true;
+  state.paused = false;
   setMic('اتوقف التسجيل. بحلّل اللي سمعته…');
   rec.onstop = async () => {
     stream.getTracks().forEach((t) => t.stop());
@@ -916,6 +1032,31 @@ function recompute(res) {
 }
 
 
+function daysStreak() {
+  const items = savedSessions();
+  const days = new Set(items.map((x) => (x.at || '').slice(0, 10)).filter(Boolean));
+  const today = new Date().toISOString().slice(0, 10);
+  let n = 0;
+  const d = new Date();
+  for (;;) {
+    const key = d.toISOString().slice(0, 10);
+    if (days.has(key)) { n++; d.setDate(d.getDate() - 1); }
+    else if (key === today) { d.setDate(d.getDate() - 1); }
+    else break;
+    if (n > 400) break;
+  }
+  return n;
+}
+
+function paintResultBar(res) {
+  const bar = $('resultBar');
+  if (!bar) return;
+  bar.hidden = (document.querySelector('.screen.active') || {}).id !== 'result';
+  $('rbMistakes').textContent = ar(res.bad || 0) + ' غلطة';
+  $('rbScore').textContent = ar(res.mastery || 0) + '٪';
+  $('rbStreak').textContent = ar(daysStreak()) + ' يوم';
+}
+
 function renderResultList(res) {
   recompute(res);
   $('scoreVal').textContent = ar(res.mastery) + '٪';
@@ -927,6 +1068,7 @@ function renderResultList(res) {
   res.words.forEach((w, i) => { if (w.status !== 'ok') rows.push({ i, w }); });
   if (!rows.length) {
     box.innerHTML = '<div class="card" style="text-align:center">مفيش أخطاء في الصفحة دي. تمام.</div>';
+    paintResultBar(res);
     return;
   }
   for (const row of rows) {
@@ -950,6 +1092,7 @@ function renderResultList(res) {
     d.appendChild(btn);
     box.appendChild(d);
   }
+  paintResultBar(res);
 }
 
 function showSummary(res) {
@@ -976,7 +1119,27 @@ function openPop(i) {
 }
 
 function closePop() { $('pop').hidden = true; popIdx = null; }
+function openDrawer() { $('drawer').hidden = false; $('drawerBack').hidden = false; renderHome(); }
 function closeDrawer() { $('drawer').hidden = true; $('drawerBack').hidden = true; }
+
+function bookmarks() { try { return JSON.parse(localStorage.getItem('tasmee.marks') || '[]'); } catch (e) { return []; } }
+function toggleBookmark() {
+  const p = state.page;
+  if (!p) return;
+  const m = bookmarks();
+  const i = m.indexOf(p);
+  if (i >= 0) m.splice(i, 1); else m.push(p);
+  localStorage.setItem('tasmee.marks', JSON.stringify(m.slice(-200)));
+  paintMarkIcon();
+  setMic(i >= 0 ? 'اتشالت العلامة من صفحة ' + ar(p) : 'اتحطت علامة على صفحة ' + ar(p));
+}
+function paintMarkIcon() {
+  const b = $('tbMark');
+  if (!b) return;
+  const on = bookmarks().indexOf(state.page) >= 0;
+  b.classList.toggle('on', on);
+  b.textContent = on ? '🔖' : '🏷';
+}
 
 function playUser() {
   if (popIdx === null || !state.sessionAudio || !state.slices) return;
@@ -1096,12 +1259,37 @@ function endSession() {
 /* ---------------- ربط ---------------- */
 function bind() {
   $('search').oninput = renderHome;
-  $('mushafBtn').onclick = () => { if (state.page) showScreen('session'); else showScreen('home'); };
+  $('tbMenu').onclick = () => openDrawer();
+  if ($('drawerBtn')) $('drawerBtn').onclick = () => openDrawer();
+  $('tbSearch').onclick = () => { openDrawer(); setTimeout(() => { const s = $('search'); if (s) s.focus(); }, 60); };
+  $('tbSet').onclick = () => openDrawer();
+  $('tbMark').onclick = () => toggleBookmark();
   $('hideBtn').onclick = () => { state.hideVerses = !state.hideVerses; renderPage(); };
   $('prevBtn').onclick = () => { if (state.page > 1) openPage(state.page - 1); };
   $('nextBtn').onclick = () => { if (state.page < 604) openPage(state.page + 1); };
+  let pressTimer = null, longPressed = false;
+  const micEl = $('bigMic');
+  const openModes = () => {
+    const mm = $('modeMenu');
+    mm.hidden = false;
+    [...mm.querySelectorAll('.mode-item')].forEach((b) => b.classList.toggle('on', b.dataset.mode === state.mode));
+  };
+  const closeModes = () => { const mm = $('modeMenu'); if (mm) mm.hidden = true; };
+  micEl.addEventListener('pointerdown', () => {
+    longPressed = false;
+    pressTimer = setTimeout(() => { longPressed = true; if (!state.rec) openModes(); }, 420);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => micEl.addEventListener(ev, () => clearTimeout(pressTimer)));
+  [...document.querySelectorAll('#modeMenu .mode-item')].forEach((b) => {
+    b.onclick = () => { setMode(b.dataset.mode); closeModes(); };
+  });
+  document.addEventListener('click', (e) => { if (!e.target.closest('#modeMenu') && !e.target.closest('#bigMic')) closeModes(); });
+
   $('bigMic').onclick = () => {
-    if (state.rec) { stopRec(); return; }
+    if (longPressed) { longPressed = false; return; }
+    if (state.rec) { pauseRec(); return; }
+    if (state.paused) { resumeRec(); return; }
+    if (state.mode === 'listen') { playPage(); return; }
     if (!state.ready) {
       state.pendingRec = true;
       const pct = state.modelPct || 0;
@@ -1113,6 +1301,9 @@ function bind() {
     startRec(!state.pagePicked);
   };
   $('againBtn').onclick = () => { state.results = {}; state.corrections = {}; showScreen('session'); renderPage(); };
+  $('keepBtn').onclick = () => { $('resultBar').hidden = true; showScreen('session'); renderPage(); setMic('كمّل من نفس المكان'); };
+  $('pauseStop').onclick = () => { $('pauseBar').hidden = true; stopRec(); };
+  $('pausePlay').onclick = () => resumeRec();
   $('saveBtn').onclick = () => saveSession();
   $('endBtn').onclick = () => { state.results = {}; state.corrections = {}; state.sessionAudio = null; state.slices = null; showScreen('home'); renderHome(); setMic('خلصت الجلسة — صوتك اتمسح من الذاكرة'); };
   $('drSaved').onclick = () => { closeDrawer(); renderSaved(); };
@@ -1133,7 +1324,7 @@ function bind() {
   const savedFs = localStorage.getItem('tasmee.fs');
   if (savedFs) document.documentElement.style.setProperty('--fs', savedFs + 'px');
 
-  $('drawerBtn').onclick = () => { $('drawer').hidden = false; $('drawerBack').hidden = false; };
+  if ($('drawerBtn')) $('drawerBtn').onclick = () => openDrawer();
   $('drawerClose').onclick = closeDrawer;
   $('drawerBack').onclick = closeDrawer;
   $('drTheme').onclick = () => { $('themeBtn') && null; const el = document.documentElement; const next = el.dataset.theme === 'night' ? 'day' : 'night'; el.dataset.theme = next; localStorage.setItem('tasmee.theme', next); };
@@ -1159,7 +1350,7 @@ function bind() {
   initModel();
 })();
 
-window.__tasmee = { state, openPage, renderPage, showSummary, openPop, endSession, showScreen, locatePage, pageWords, paintLive, check, paintMarks, locateTick, alignTick, startRec, stopRec, workerAlign };
+window.__tasmee = { state, setMode, openPage, renderPage, showSummary, openPop, endSession, showScreen, locatePage, pageWords, paintLive, check, paintMarks, locateTick, alignTick, startRec, stopRec, workerAlign };
 window.__tasmee.testUrl = async (url, page) => {
   if (page) openPage(page);
   const blob = await (await fetch(url)).blob();
