@@ -229,23 +229,18 @@ function fitSheet() {
   const stage = $('stage'), sheet = $('sheet');
   if (!stage || !sheet) return;
   // الصفحة بتترسم بتخطيطها الأصلي ٦٠٠×٨٤٠ وبعدين تتكبّر كوحدة واحدة — تحويل مقياس واحد
-  const k = (stage.clientWidth - 8) / SHEET_W;
-  const scale = k > 0 ? k : 1;
-  sheet.style.transform = 'scale(' + scale + ')';
-  sheet.style.transformOrigin = 'top left';
+  const sw = stage.clientWidth, sh = stage.clientHeight;
+  const scale = Math.min((sw - 8) / SHEET_W, (sh - 8) / SHEET_H);
+  const k = scale > 0 ? scale : 1;
   sheet.style.position = 'absolute';
   sheet.style.top = '0';
-  sheet.style.left = Math.max(0, (stage.clientWidth - SHEET_W * scale) / 2) + 'px';
+  sheet.style.left = '0';
   sheet.style.margin = '0';
-  let spacer = document.getElementById('sheetSpacer');
-  if (!spacer) {
-    spacer = document.createElement('div');
-    spacer.id = 'sheetSpacer';
-    stage.appendChild(spacer);
-  }
-  spacer.style.height = Math.round(SHEET_H * SHEET_PAGES * scale) + 'px';
-  spacer.style.width = '1px';
-  state.sheetScale = scale;
+  sheet.style.transformOrigin = 'top left';
+  state.sheetScale = k;
+  state.sheetX = (sw - SHEET_W * k) / 2;
+  state.sheetY = (sh - SHEET_H * k) / 2;
+  setSheetDrag(0, false);
 }
 window.addEventListener('resize', function () { try { fitSheet(); } catch (e) {} });
 
@@ -1148,6 +1143,7 @@ function wavBlob(audio, from, to) {
 
 /* ---------------- الصفحة ---------------- */
 function openPage(n) {
+  state.lastMarks = {};
   state.pageTurnAt = Date.now(); state.liveIdx = null; state.liveWords = 0;
   if (!n || !state.mushaf[String(n)]) return;
   state.page = Number(n);
@@ -1158,6 +1154,59 @@ function openPage(n) {
   state.showMissing = false;
   showScreen('session');
   renderPage();
+}
+
+function setSheetDrag(dx, animate) {
+  const sheet = $('sheet');
+  if (!sheet) return;
+  const k = state.sheetScale || 1;
+  const x = (state.sheetX || 0) + dx;
+  const y = state.sheetY || 0;
+  sheet.style.transition = animate ? 'transform .22s ease' : 'none';
+  sheet.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + k + ')';
+}
+
+function bindSwipe() {
+  const stage = $('stage');
+  if (!stage || stage.dataset.swipe === '1') return;
+  stage.dataset.swipe = '1';
+  let sx = 0, sy = 0, dx = 0, active = false, decided = false;
+  stage.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    active = true; decided = false; sx = e.clientX; sy = e.clientY; dx = 0;
+    stage.setPointerCapture(e.pointerId);
+  });
+  stage.addEventListener('pointermove', (e) => {
+    if (!active) return;
+    const mx = e.clientX - sx, my = e.clientY - sy;
+    if (!decided) {
+      if (Math.abs(mx) < 8 && Math.abs(my) < 8) return;
+      decided = true;
+      if (Math.abs(my) > Math.abs(mx)) { active = false; return; } // رأسي = مفيش تمرير، الصفحة ثابتة
+    }
+    dx = mx;
+    setSheetDrag(dx, false);
+  });
+  const finish = () => {
+    if (!active) return;
+    active = false;
+    const w = stage.clientWidth || 390;
+    const pass = Math.abs(dx) > w * 0.3;
+    if (!pass) { setSheetDrag(0, true); dx = 0; return; }
+    const dir = dx < 0 ? 1 : -1; // شمال = الصفحة الجاية
+    const target = dir > 0 ? -w : w;
+    setSheetDrag(target, true);
+    setTimeout(() => {
+      const next = (state.page || 1) + dir;
+      dx = 0;
+      if (next >= 1 && next <= 604) openPage(next);
+      else setSheetDrag(0, true);
+      fitSheet();
+    }, 200);
+  };
+  stage.addEventListener('pointerup', finish);
+  stage.addEventListener('pointercancel', () => { active = false; setSheetDrag(0, true); });
+  stage.addEventListener('pointerleave', () => { if (active) finish(); });
 }
 
 function renderPage() {
@@ -1207,7 +1256,28 @@ function renderPage() {
   setTimeout(paintMarks, 1200);
 }
 
+function applyMarksDiff(win, marks) {
+  const wmap = win.__wordMap || {};
+  const prev = state.lastMarks || {};
+  const next = {};
+  for (const m of marks) next[m.loc] = m.status;
+  for (const loc in prev) {
+    if (prev[loc] !== next[loc]) {
+      const el = wmap[loc];
+      if (el) el.classList.remove('tm-' + prev[loc]);
+    }
+  }
+  for (const loc in next) {
+    if (prev[loc] !== next[loc]) {
+      const el = wmap[loc];
+      if (el) el.classList.add('tm-' + next[loc]);
+    }
+  }
+  state.lastMarks = next;
+}
+
 function paintMarks() {
+  const t0 = (window.performance || Date).now();
   const frame = $('mushaf');
   let win = null;
   try { win = frame.contentWindow; } catch (e) { win = null; }
@@ -1225,7 +1295,7 @@ function paintMarks() {
     }
     if (cur) marks.push({ loc: words[i].loc, status: 'live' });
   }
-  win.applyMarks(marks);
+  applyMarksDiff(win, marks);
   // إخفاء علامات الآية = آخر جليف في كل آية (رقم الآية)
   try {
     const wmap = win.__wordMap || {};
@@ -1239,12 +1309,19 @@ function paintMarks() {
     Object.keys(lastOf).forEach((k2) => { wmap[lastOf[k2].loc].classList.toggle('tm-noaya', !!state.hideAyahMarks); });
   } catch (e) {}
   state.badLive = marks.filter((m) => m.status === 'bad').length;
-  try {
-    const wm = win.__wordMap || {};
-    const keys = Object.keys(wm);
-    const upto = (state.liveIdx || 0);
-    keys.forEach((loc, i) => { wm[loc].classList.toggle('tm-hidden', !!(state.peek && i > upto)); });
-  } catch (e) {}
+  if (state.peek && state.peekKey !== (state.liveIdx || 0)) {
+    state.peekKey = state.liveIdx || 0;
+    try {
+      const wm = win.__wordMap || {};
+      const keys = Object.keys(wm);
+      const upto = (state.liveIdx || 0);
+      keys.forEach((loc, i) => { wm[loc].classList.toggle('tm-hidden', i > upto); });
+    } catch (e) {}
+  }
+  const dt = (window.performance || Date).now() - t0;
+  state.perf = state.perf || { n: 0, sum: 0, last: 0, max: 0 };
+  state.perf.n += 1; state.perf.sum += dt; state.perf.last = dt; state.perf.max = Math.max(state.perf.max, dt);
+  state.perf.avg = state.perf.sum / state.perf.n;
 }
 
 state.resumable = localStorage.getItem('tasmee.resumable') !== '0';
@@ -1591,7 +1668,7 @@ function autoScrollToLive() {
   scrollAnim = requestAnimationFrame(step);
 }
 
-function paintLive() { paintMarks(); autoScrollToLive(); }
+function paintLive() { paintMarks(); }
 
 /** النص اللي بيتلقط من القراءة — آخر الكلمات، والكلمة الحالية مميزة */
 function paintLiveText() {
@@ -2281,6 +2358,7 @@ function bind() {
   };
   if ($('plClose')) $('plClose').onclick = () => { $('playerBar').hidden = true; try { $('reciterAudio').pause(); } catch (e) {} };
   window.addEventListener('resize', () => { try { fitSheet(); } catch (e) {} });
+  bindSwipe();
   $('wordMenuBack').onclick = () => closeWordMenu();
   window.addEventListener('scroll', placeWordMenu, true);
   window.addEventListener('resize', placeWordMenu);
