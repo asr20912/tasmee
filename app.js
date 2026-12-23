@@ -177,8 +177,9 @@ const SHEET_W = 600, SHEET_H = 840;
 function fitSheet() {
   const stage = $('stage'), sheet = $('sheet');
   if (!stage || !sheet) return;
-  const k = Math.min(stage.clientWidth / SHEET_W, stage.clientHeight / SHEET_H);
-  sheet.style.transform = 'scale(' + (k > 0 ? k : 1) + ')';
+  // عرض الصفحة بعرض الشاشة بالكامل، والطول بالسكرول
+  const k = (stage.clientWidth - 8) / SHEET_W;
+  sheet.style.zoom = (k > 0 ? k : 1);
   state.sheetScale = k;
 }
 window.addEventListener('resize', function () { try { fitSheet(); } catch (e) {} });
@@ -367,7 +368,7 @@ function attachWorker(w) {
       if (m.error) { p.resolve({ text: '', error: m.error }); return; }
       p.resolve({ text: m.text || '' });
     }
-    if (m.type === 'align') {
+    if (m.type === 'align' || m.type === 'alignPages') {
       const p = pending.get(m.id);
       if (!p) return;
       pending.delete(m.id);
@@ -390,6 +391,36 @@ function workerTranscribe(audio) {
     worker.postMessage({ type: 'transcribe', id, gen: workerGen, audio: copy }, [copy.buffer]);
     setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve({ text: '', error: 'timeout' }); } }, 300000);
   });
+}
+
+function workerAlignPages(audio, pages) {
+  return new Promise((resolve) => {
+    if (!worker || !workerReady) { resolve({ error: 'not-ready' }); return; }
+    const id = ++reqId;
+    pending.set(id, { resolve });
+    const copy = audio.slice();
+    worker.postMessage({ type: 'alignPages', id: id, audio: copy, pages: pages }, [copy.buffer]);
+    setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve({ error: 'timeout' }); } }, 120000);
+  });
+}
+
+/** مرشّحون للصفحة من تصويت المقاطع (بدون شرط فوز) */
+function candidatePages(text, max) {
+  const w = wordsLetters(text || '');
+  if (w.length < 3) return { reason: 'short', words: w.length, cands: [] };
+  const q = w.slice(0, LOC_MAX);
+  const votes = new Map();
+  for (const k of [4, 3, 2]) {
+    const m = state.index[k];
+    if (!m) continue;
+    for (let i = 0; i + k <= q.length; i++) {
+      const hits = m.get(q.slice(i, i + k).join(' '));
+      if (!hits) continue;
+      for (const p of hits) votes.set(p, (votes.get(p) || 0) + (k - 1));
+    }
+  }
+  const cands = [...votes.entries()].sort((a, b) => b[1] - a[1]).slice(0, max || 20).map((x) => x[0]);
+  return { words: q.length, cands: cands, votes: votes };
 }
 
 function workerAlign(audio, words, opts) {
@@ -548,6 +579,14 @@ function renderPage() {
   const frame = $('mushaf');
   const words = pageWords(n);
   const want = 'madani/index.html?p=' + n;
+  const f2 = $('mushaf2');
+  if (f2) {
+    const want2 = 'madani/index.html?p=' + Math.min(604, n + 1);
+    if (f2.getAttribute('src') !== want2) {
+      f2.onload = () => { try { const w = f2.contentWindow; if (w && w.setDark) w.setDark(document.documentElement.dataset.theme === 'night'); } catch (e) {} };
+      f2.setAttribute('src', want2);
+    }
+  }
   if (frame.getAttribute('src') !== want) {
     frame.onload = () => {
       try {
@@ -585,12 +624,8 @@ function paintMarks() {
     const cur = live > 0 && i === live - 1;
     if (res && res.words[i]) {
       const st = res.words[i].status;
-      if (st === 'review' || st === 'missing') { if (state.showMissing) marks.push({ loc: words[i].loc, status: 'miss' }); }
-      else if (st === 'harakat') marks.push({ loc: words[i].loc, status: 'tashkeel' });
-      else if (st && st !== 'ok') marks.push({ loc: words[i].loc, status: 'bad' });
-      else if (st === 'ok') marks.push({ loc: words[i].loc, status: 'ok' });
-    } else if (live > 0 && i < live - 1) {
-      marks.push({ loc: words[i].loc, status: 'ok' });
+      if (st === 'wrong' || st === 'bad') marks.push({ loc: words[i].loc, status: 'bad' });
+      else if (st === 'review' || st === 'missing') marks.push({ loc: words[i].loc, status: 'miss' });
     }
     if (cur) marks.push({ loc: words[i].loc, status: 'live' });
   }
@@ -659,7 +694,7 @@ async function startRec(locate = false) {
     rec.start();
     state.rec = { rec, stream, analyser, sp };
     $('bigMic').classList.add('rec');
-    setMic(locate ? 'بيسمع… اقرأ وأنا بدوّر على الصفحة (التسجيل مش هيقف)' : 'بيسمع… اسكت لما تخلص الصفحة', true);
+    setMic('', true);
 
     if (!locate) state.liveTimer = setInterval(alignTick, 4000);
     else state.locateTimer = setInterval(locateTick, 1000);
@@ -772,7 +807,23 @@ async function locateTick() {
     const { text } = await workerTranscribe(all);
     if (!text || !state.locate) return;
     state.lastHyp = text;
-    const loc = locatePage(text);
+    paintLiveText();
+    // كشف بالمحاذاة المباشرة: مرشحون من التصويت، والقرار من المحاذاة نفسها
+    const c = candidatePages(text, 20);
+    let loc = { page: null, reason: c.reason || 'weak', cands: c.cands.length, words: c.words };
+    if (c.cands.length) {
+      const pages = c.cands.map((p) => ({ p: p, words: pageWords(p).map((w) => wordsLetters(w.text).join('')) }));
+      const t0 = performance.now();
+      const res = await workerAlignPages(all, pages);
+      if (res && res.results && res.results.length) {
+        const sorted = res.results.slice().sort((a, b) => b.norm - a.norm);
+        const best = sorted[0], second = sorted[1] || { norm: -1e9 };
+        const margin = best.norm - second.norm;
+        loc = { page: null, reason: 'weak', best: best.p, norm: +best.norm.toFixed(3), second: +second.norm.toFixed(3), margin: +margin.toFixed(3), cands: c.cands.length, ms: Math.round(performance.now() - t0), words: c.words };
+        // نقبل بس لو الصفحة واضحة والفرق عن التانية معتبر
+        if (best.consumed >= 3 && margin >= 0.12) { loc.page = best.p; loc.kind = 'alignPages'; }
+      }
+    }
     state.lastLocate = loc;
     if (loc.page) {
       state.locate = false;
@@ -780,12 +831,8 @@ async function locateTick() {
       openPage(loc.page);
       state.pagePicked = true;
       state.liveWords = 0;
-      setMic('لقيتك في صفحة ' + ar(loc.page) + ' — كمّل قراءة، التسجيل شغال', true);
+      setMic('');
       state.liveTimer = setInterval(alignTick, 4000);
-    } else if (loc.reason === 'short') {
-      setMic('بدوّر… اقرأ كلمتين تلاتة كمان', true);
-    } else {
-      setMic('بدوّر على الصفحة… كمّل قراءة', true);
     }
   } catch (e) {
     /* تجاهل */
@@ -810,6 +857,8 @@ async function alignTick() {
     const slice = words.slice(start, Math.min(words.length, start + 25));
     const al = await workerAlign(seg, slice.map((w) => wordsLetters(w.text).join('')), { prefix: true });
     if (!al || al.error || !al.words) return;
+    const heard = al.words.map((w) => (w.heard || '').trim()).filter(Boolean).slice(-10).join(' ');
+    if (heard) { state.lastHyp = heard; paintLiveText(); }
     let last = -1;
     const maxWords = Math.max(3, Math.round(seg.length / SR * 2.6));
     al.words.forEach((w, i) => {
@@ -822,7 +871,7 @@ async function alignTick() {
     });
     if (last >= 0) {
       const next = start + last + 1;
-      if (next > (state.liveWords || 0)) { state.liveWords = next; paintLive(); }
+      if (next > (state.liveWords || 0)) { state.liveWords = next; state.liveLoc = slice[last].loc; paintLive(); }
     }
   } catch (e) {
     /* تجاهل */
@@ -870,7 +919,38 @@ async function liveTick() {
   }
 }
 
-function paintLive() { paintMarks(); }
+function autoScrollToLive() {
+  const stage = $('stage');
+  if (!stage) return;
+  if (Date.now() - (state.userScrollAt || 0) < 3000) return;
+  const loc = state.liveLoc;
+  if (!loc) return;
+  const frame = $('mushaf');
+  let r = null;
+  try {
+    const el = frame.contentWindow && frame.contentWindow.__wordMap ? frame.contentWindow.__wordMap[loc] : null;
+    if (el) r = el.getBoundingClientRect();
+  } catch (e) { r = null; }
+  if (!r) return;
+  const f = frame.getBoundingClientRect();
+  const k = state.sheetScale || 1;
+  const wordTop = stage.scrollTop + (f.top - stage.getBoundingClientRect().top) + r.top * k;
+  const target = Math.max(0, wordTop - stage.clientHeight * 0.3);
+  stage.scrollTop = target;
+}
+
+function paintLive() { paintMarks(); autoScrollToLive(); }
+
+/** النص اللي بيتلقط من القراءة — آخر الكلمات، والكلمة الحالية مميزة */
+function paintLiveText() {
+  const el = $('liveText');
+  if (!el) return;
+  const txt = (state.lastHyp || '').trim();
+  if (!txt) { el.hidden = true; el.innerHTML = ''; return; }
+  const ws = txt.split(/\s+/).filter(Boolean).slice(-14);
+  el.hidden = false;
+  el.innerHTML = ws.map((w, i) => '<span class="w' + (i === ws.length - 1 ? ' last' : '') + '">' + w + '</span>').join(' ');
+}
 
 function stopRec() {
   if (!state.rec) return;
@@ -1064,34 +1144,10 @@ function renderResultList(res) {
   $('revCount').textContent = ar(res.review);
   const box = $('resultList');
   box.innerHTML = '';
-  const rows = [];
-  res.words.forEach((w, i) => { if (w.status !== 'ok') rows.push({ i, w }); });
-  if (!rows.length) {
-    box.innerHTML = '<div class="card" style="text-align:center">مفيش أخطاء في الصفحة دي. تمام.</div>';
-    paintResultBar(res);
-    return;
-  }
-  for (const row of rows) {
-    const i = row.i, w = row.w;
-    const d = document.createElement('div');
-    d.className = 'errrow';
-    const isRev = w.status === 'review';
-    d.innerHTML = '<div class="erw"><b>' + (w.text || '') + '</b><span>' + (isRev ? 'للمراجعة' : 'غلط') + '</span></div>';
-    const btn = document.createElement('button');
-    btn.className = 'btn ghost';
-    btn.textContent = 'صح';
-    btn.onclick = () => {
-      res.words[i].status = 'ok';
-      state.corrections[state.page + ':' + i] = 'ok';
-      removeFromLog(state.page, i);
-      recompute(res);
-      paintMarks();
-      showSummary(res);
-      renderResultList(res);
-    };
-    d.appendChild(btn);
-    box.appendChild(d);
-  }
+  const badCount = res.words.filter((w) => w.status === 'wrong' || w.status === 'bad').length;
+  box.innerHTML = badCount
+    ? '<div class="card" style="text-align:center;line-height:2">دوس على أي كلمة ملوّنة في الصفحة عشان تسمعها أو تصحّحها</div>'
+    : '<div class="card" style="text-align:center">مفيش أخطاء في الصفحة دي. تمام.</div>';
   paintResultBar(res);
 }
 
@@ -1106,6 +1162,142 @@ function showSummary(res) {
 
 /* ---------------- نافذة الكلمة ---------------- */
 let popIdx = null;
+
+let wmLoc = null, wmIdx = null;
+
+function wordIndexByLoc(loc) {
+  const ws = pageWords(state.page);
+  for (let i = 0; i < ws.length; i++) if (ws[i].loc === loc) return i;
+  return -1;
+}
+
+function wordScreenRect(loc) {
+  const frame = $('mushaf');
+  const f = frame.getBoundingClientRect();
+  let r = null;
+  try {
+    const win = frame.contentWindow;
+    const el = win && win.__wordMap ? win.__wordMap[loc] : null;
+    if (el) r = el.getBoundingClientRect();
+  } catch (e) { r = null; }
+  if (!r) return null;
+  const k = state.sheetScale || 1;
+  return { left: f.left + r.left * k, top: f.top + r.top * k, width: r.width * k, height: r.height * k };
+}
+
+function placeWordMenu() {
+  const el = $('wordMenu');
+  if (el.hidden || !wmLoc) return;
+  const r = wordScreenRect(wmLoc);
+  if (!r) { closeWordMenu(); return; }
+  // تقفل لو الكلمة خرجت من الشاشة
+  if (r.top + r.height < 0 || r.top > window.innerHeight || r.left + r.width < 0 || r.left > window.innerWidth) { closeWordMenu(); return; }
+  const w = el.offsetWidth || 170, ht = el.offsetHeight || 180;
+  const gap = 10;
+  const cx = r.left + r.width / 2;
+  const left = Math.max(8, Math.min(window.innerWidth - w - 8, cx - w / 2));
+  let top = r.top - ht - gap;
+  let below = false;
+  if (top < 8) { top = Math.min(window.innerHeight - ht - 8, r.top + r.height + gap); below = true; }
+  el.style.left = left + 'px';
+  el.style.top = top + 'px';
+  el.classList.toggle('below', below);
+  const arrow = $('wmArrow');
+  if (arrow) {
+    const ax = Math.max(12, Math.min(w - 12, cx - left));
+    arrow.style.left = ax + 'px';
+    arrow.style.top = below ? '-7px' : (ht - 1) + 'px';
+  }
+}
+
+function openWordMenu(loc, x, y, h) {
+  const idx = wordIndexByLoc(loc);
+  const res = state.results[state.page];
+  if (idx < 0 || !res || !res.words[idx]) return;
+  if (res.words[idx].status === 'ok') return;   // الكلمات الصح ملهاش قائمة
+  wmLoc = loc; wmIdx = idx;
+  const el = $('wordMenu');
+  $('wmHead').textContent = res.words[idx].text || 'الكلمة';
+  el.hidden = false;
+  $('wordMenuBack').hidden = false;
+  placeWordMenu();
+  prepareSheikh(loc);
+}
+
+const RECITER_CACHE = 'tasmee-reciter-v1';
+const ayahTimings = {};
+
+async function fetchAyahBuffer(s, a) {
+  const url = reciterUrl(s, a);
+  let cache = null;
+  try { cache = await caches.open(RECITER_CACHE); } catch (e) {}
+  if (cache) {
+    const hit = await cache.match(url);
+    if (hit) return new Uint8Array(await hit.arrayBuffer());
+  }
+  const r = await fetch(url);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const buf = new Uint8Array(await r.arrayBuffer());
+  if (cache) { try { await cache.put(url, new Response(buf.slice(), { headers: { 'Content-Type': 'audio/mpeg' } })); } catch (e) {} }
+  return buf;
+}
+
+async function decodeMp3(bytes) {
+  const ctx = state.audioCtx || (state.audioCtx = new AudioContext());
+  const ab = await ctx.decodeAudioData(bytes.slice(0).buffer);
+  const n = Math.floor(ab.length * 16000 / ab.sampleRate);
+  const out = new Float32Array(n);
+  const ratio = ab.sampleRate / 16000;
+  const ch = ab.getChannelData(0);
+  for (let i = 0; i < n; i++) out[i] = ch[Math.floor(i * ratio)] || 0;
+  return out;
+}
+
+/** توقيتات كلمات تلاوة الشيخ لنفس الآية — بالتحليل مرة واحدة وبتتخزن */
+async function ayahWordTimings(s, a) {
+  const key = s + ':' + a;
+  if (ayahTimings[key]) return ayahTimings[key];
+  const stored = localStorage.getItem('tasmee.sheikh.' + key);
+  if (stored) { try { ayahTimings[key] = JSON.parse(stored); return ayahTimings[key]; } catch (e) {} }
+  const bytes = await fetchAyahBuffer(s, a);
+  const pcm = await decodeMp3(bytes);
+  const ws = pageWords(state.page).filter((w) => w.loc.split(':')[0] === String(s) && w.loc.split(':')[1] === String(a));
+  const words = ws.length ? ws : [];
+  const res = await workerAlign(pcm, words.map((w) => wordsLetters(w.text).join('')), { prefix: false });
+  if (!res || res.error || !res.words) return null;
+  const out = res.words.map((w) => ({ rs: w.rs, re: w.re, heard: w.heard }));
+  ayahTimings[key] = out;
+  try { localStorage.setItem('tasmee.sheikh.' + key, JSON.stringify(out)); } catch (e) {}
+  return out;
+}
+
+let sheikhAudio = null;
+async function playSheikh(loc) {
+  const [s, a, w] = loc.split(':').map(Number);
+  const t = await ayahWordTimings(s, a);
+  const url = reciterUrl(s, a);
+  if (sheikhAudio) { try { sheikhAudio.pause(); } catch (e) {} }
+  sheikhAudio = new Audio(url);
+  const start = t && t[w - 1] && t[w - 1].rs >= 0 ? Math.max(0, t[w - 1].rs - 0.15) : 0;
+  const end = t && t[w - 1] && t[w - 1].re > 0 ? t[w - 1].re + 0.2 : null;
+  const seekAndPlay = () => {
+    try { sheikhAudio.currentTime = start; } catch (e) {}
+    sheikhAudio.play().catch(() => {});
+    if (end) {
+      const ms = Math.max(400, (end - start) * 1000);
+      setTimeout(() => { try { sheikhAudio.pause(); } catch (e) {} }, ms);
+    }
+  };
+  if (sheikhAudio.readyState >= 1) seekAndPlay();
+  else sheikhAudio.onloadedmetadata = seekAndPlay;
+}
+
+function prepareSheikh(loc) {
+  const [s, a] = loc.split(':').map(Number);
+  ayahWordTimings(s, a).catch(() => {});
+}
+
+function closeWordMenu() { $('wordMenu').hidden = true; $('wordMenuBack').hidden = true; wmLoc = null; wmIdx = null; }
 
 function openPop(i) {
   const res = state.results[state.page];
@@ -1139,6 +1331,17 @@ function paintMarkIcon() {
   const on = bookmarks().indexOf(state.page) >= 0;
   b.classList.toggle('on', on);
   b.textContent = on ? '🔖' : '🏷';
+}
+
+function playUserAt(i) {
+  if (!state.sessionAudio || !state.slices) return;
+  const sl = state.slices[i];
+  if (!sl) return;
+  const url = URL.createObjectURL(wavBlob(state.sessionAudio, sl[0], sl[1]));
+  state.urls.push(url);
+  const a = new Audio(url);
+  a.onended = () => { try { URL.revokeObjectURL(url); } catch (e) {} };
+  a.play().catch(() => {});
 }
 
 function playUser() {
@@ -1308,12 +1511,25 @@ function bind() {
   $('endBtn').onclick = () => { state.results = {}; state.corrections = {}; state.sessionAudio = null; state.slices = null; showScreen('home'); renderHome(); setMic('خلصت الجلسة — صوتك اتمسح من الذاكرة'); };
   $('drSaved').onclick = () => { closeDrawer(); renderSaved(); };
   $('nextPageBtn').onclick = () => { if (state.page < 604) openPage(state.page + 1); };
-  $('popUser').onclick = playUser;
-  $('popReciter').onclick = playReciter;
-  $('popRight').onclick = markOk;
-  $('popWrong').onclick = markBad;
+  $('stage').addEventListener('scroll', () => { if (!state.programScroll) state.userScrollAt = Date.now(); }, { passive: true });
+  $('wordMenuBack').onclick = () => closeWordMenu();
+  window.addEventListener('scroll', placeWordMenu, true);
+  window.addEventListener('resize', placeWordMenu);
+  setInterval(() => { if (!$('wordMenu').hidden) placeWordMenu(); }, 350);
+  $('wmRight').onclick = () => { if (wmIdx !== null) { const res = state.results[state.page]; res.words[wmIdx].status = 'ok'; state.corrections[state.page + ':' + wmIdx] = 'ok'; removeFromLog(state.page, wmIdx); recompute(res); paintMarks(); showSummary(res); paintResultBar(res); } closeWordMenu(); };
+  $('wmWrong').onclick = () => { if (wmIdx !== null) { const res = state.results[state.page]; res.words[wmIdx].status = 'wrong'; recompute(res); paintMarks(); showSummary(res); paintResultBar(res); } closeWordMenu(); };
+  $('wmUser').onclick = () => { if (wmIdx !== null) playUserAt(wmIdx); };
+  $('wmSheikh').onclick = () => { if (wmLoc) playSheikh(wmLoc); };
+  window.addEventListener('message', (ev) => {
+    const d = ev.data || {};
+    if (d.type === 'tasmee-word') openWordMenu(d.loc, d.x, d.y, d.h);
+  });
+  if ($('popUser')) $('popUser').onclick = playUser;
+  if ($('popReciter')) $('popReciter').onclick = playReciter;
+  if ($('popRight')) $('popRight').onclick = markOk;
+  if ($('popWrong')) $('popWrong').onclick = markBad;
   $('clearLog').onclick = () => { if (confirm('تمسح السجل كله؟')) { writeLog([]); renderLog(); } };
-  $('pop').addEventListener('click', (e) => { if (e.target.id === 'pop') closePop(); });
+  if ($('pop')) $('pop').addEventListener('click', (e) => { if (e.target.id === 'pop') closePop(); });
   window.addEventListener('pagehide', () => {
     state.sessionAudio = null; state.slices = null;
     for (const u of state.urls) URL.revokeObjectURL(u);
@@ -1350,7 +1566,7 @@ function bind() {
   initModel();
 })();
 
-window.__tasmee = { state, setMode, openPage, renderPage, showSummary, openPop, endSession, showScreen, locatePage, pageWords, paintLive, check, paintMarks, locateTick, alignTick, startRec, stopRec, workerAlign };
+window.__tasmee = { state, setMode, candidatePages, workerAlignPages, workerTranscribe, openPage, renderPage, showSummary, openPop, endSession, showScreen, locatePage, pageWords, paintLive, check, paintMarks, locateTick, alignTick, startRec, stopRec, workerAlign };
 window.__tasmee.testUrl = async (url, page) => {
   if (page) openPage(page);
   const blob = await (await fetch(url)).blob();
