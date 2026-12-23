@@ -294,6 +294,8 @@ function obBind() {
       };
     });
   };
+  pick('obIntent', 1, 'tasmee.intent');
+  if ($('obIntentNext')) $('obIntentNext').onclick = () => obShow(1);
   pick('obJuz', 2, 'tasmee.juzMemorized');
   pick('obActive', 3, 'tasmee.activeMemorizing');
   pick('obPages', 4, 'tasmee.pagesGoal');
@@ -360,6 +362,7 @@ function renderTabs() {
       <div class="goal-sub">خاصية المداومة تظهر لك عدد الأيام المتتالية التي تقرأ أو تتلو فيها القرآن</div>`;
   }
   // السور
+  try { renderJuzBar(); } catch (e) {}
   const q = ($('surahSearch') || {}).value || '';
   if ($('surahList')) {
     const ch = (state.quran && state.quran.chapters) || [];
@@ -523,6 +526,29 @@ function renderTabs() {
       };
     });
   }
+}
+
+function juzPages() {
+  const out = {};
+  const m = state.mushaf || {};
+  for (const k of Object.keys(m)) { const pg = m[k]; if (pg && pg.juz && !out[pg.juz]) out[pg.juz] = Number(k); }
+  return out;
+}
+function renderJuzBar() {
+  const bar = $('juzBar');
+  if (!bar) return;
+  const jp = juzPages();
+  const juzs = Object.keys(jp).map(Number).sort((a, b) => a - b);
+  if (!juzs.length) return;
+  bar.innerHTML = `<button data-j="hizb">اختيار الحزب</button>` + juzs.map((j) => `<button data-j="${j}">جزء ${ar(j)}</button>`).join('');
+  [...bar.querySelectorAll('button')].forEach((b) => {
+    b.onclick = () => {
+      const v = b.dataset.j;
+      if (v === 'hizb') { const j = juzs[0]; setMic('الحزب: ' + ar((state.mushaf[String(jp[j])] || {}).hizb || 1)); }
+      const p = v === 'hizb' ? jp[juzs[0]] : jp[Number(v)];
+      if (p) { openPage(p); showScreen('session'); }
+    };
+  });
 }
 
 function listenSessions() { try { return JSON.parse(localStorage.getItem('tasmee.listenSessions') || '[]'); } catch (e) { return []; } }
@@ -2007,6 +2033,7 @@ function bind() {
   if ($('eduOk')) $('eduOk').onclick = () => { const t = $('eduTip'); if (t) t.hidden = true; localStorage.setItem('tasmee.eduShown', '1'); };
   [...document.querySelectorAll('.ag-freq')].forEach((b) => { b.onclick = () => { document.querySelectorAll('.ag-freq').forEach((x) => x.classList.remove('on')); b.classList.add('on'); }; });
   if ($('surahSearch')) $('surahSearch').oninput = () => renderTabs();
+  renderJuzBar();
   if ($('addGoalBtn')) $('addGoalBtn').onclick = () => { const f = $('addGoalForm'); f.hidden = !f.hidden; };
   if ($('addHabitBtn')) $('addHabitBtn').onclick = () => { const f = $('addGoalForm'); f.hidden = false; const fr = document.querySelector('.ag-freq[data-f="daily"]'); if (fr) { document.querySelectorAll('.ag-freq').forEach((x) => x.classList.remove('on')); fr.classList.add('on'); } setMic('هدف عادة: اختار صفحة وعدد صفحات في اليوم'); };
   [...document.querySelectorAll('.ag-type')].forEach((b) => { b.onclick = () => { document.querySelectorAll('.ag-type').forEach((x) => x.classList.remove('on')); b.classList.add('on'); }; });
@@ -2031,6 +2058,16 @@ function bind() {
   window.addEventListener('scroll', placeWordMenu, true);
   window.addEventListener('resize', placeWordMenu);
   setInterval(() => { if (!$('wordMenu').hidden) placeWordMenu(); }, 350);
+  if ($('wmReport')) $('wmReport').onclick = () => { const l = readLog(); l.push({ p: state.page, i: wmIdx, loc: wmLoc, report: true, at: new Date().toISOString() }); writeLog(l); setMic('تم الإبلاغ عن خطأ الذكاء الاصطناعي'); closeWordMenu(); };
+  if ($('wmHistory')) $('wmHistory').onclick = () => {
+    const box = $('wmHist');
+    if (!box) return;
+    const past = readLog().filter((e) => e.loc === wmLoc || (e.p === state.page && e.i === wmIdx));
+    box.innerHTML = past.length
+      ? past.slice(-6).reverse().map((e) => `<div>${(e.at || '').slice(0, 10)} — ${e.report ? 'بلاغ' : (e.status === 'ok' ? 'صح' : 'خطأ')}</div>`).join('')
+      : '<div>مفيش تاريخ للكلمة دي</div>';
+    box.hidden = false;
+  };
   $('wmRight').onclick = () => { if (wmIdx !== null) { const res = state.results[state.page]; res.words[wmIdx].status = 'ok'; state.corrections[state.page + ':' + wmIdx] = 'ok'; removeFromLog(state.page, wmIdx); recompute(res); paintMarks(); showSummary(res); paintResultBar(res); } closeWordMenu(); };
   $('wmWrong').onclick = () => { if (wmIdx !== null) { const res = state.results[state.page]; res.words[wmIdx].status = 'wrong'; recompute(res); paintMarks(); showSummary(res); paintResultBar(res); } closeWordMenu(); };
   $('wmUser').onclick = () => { if (wmIdx !== null) playUserAt(wmIdx); };
@@ -2083,7 +2120,7 @@ function bind() {
   state.pagePicked = false;
   initModel();
   try {
-    if (localStorage.getItem('tasmee.onboarded') !== '1') { showScreen('onboarding'); obShow(1); }
+    if (localStorage.getItem('tasmee.onboarded') !== '1') { showScreen('onboarding'); obShow(0); }
   } catch (e) {}
 })();
 
