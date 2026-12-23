@@ -285,6 +285,15 @@ function showScreen(name) {
   document.body.classList.toggle('ob-mode', name === 'onboarding');
   for (const el of document.querySelectorAll('.screen')) el.classList.remove('active');
   $(name).classList.add('active');
+  // صفحة المصحف بتتنقل مع الشاشة: ظاهرة في الرئيسية والقارئ (زي ترتيل)
+  try {
+    const st = $('stage');
+    if (st && $('home') && $('session')) {
+      if (name === 'home' && st.parentElement !== $('home')) $('home').appendChild(st);
+      else if (name === 'session' && st.parentElement !== $('session')) $('session').insertBefore(st, $('session').firstChild);
+      setTimeout(() => { try { fitSheet(); } catch (e) {} }, 40);
+    }
+  } catch (e) {}
   if (name === 'home') renderHome();
   if (name === 'log') renderLog();
   const onSession = name === 'session';
