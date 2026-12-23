@@ -1,0 +1,62 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>فحص تسميع</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0b1020;color:#eee;padding:14px;font-size:15px;line-height:1.7}
+h1{font-size:18px;color:#e5c76b}
+.r{background:#151b30;border:1px solid #26304d;border-radius:10px;padding:10px;margin:8px 0;white-space:pre-wrap;word-break:break-word}
+.ok{color:#4ade80}.bad{color:#f87171}.warn{color:#fbbf24}
+button{font:inherit;padding:12px;width:100%;border-radius:10px;border:0;background:#e5c76b;color:#0b1020;font-weight:700;margin:10px 0}
+</style></head><body>
+<h1>فحص تسميع</h1>
+<div id="out"></div>
+<button id="mic">جرّب المايك دلوقتي</button>
+<script>
+const out=document.getElementById('out');
+const line=(k,v,cls)=>{const d=document.createElement('div');d.className='r '+(cls||'');d.textContent=k+' : '+v;out.appendChild(d);};
+const t=(k,v,cls)=>line(k,v,cls);
+function err(e){return (e&&(e.name||'')+' | '+(e.message||'')+'\n'+(e.stack||'')).trim();}
+t('الرابط', location.href);
+t('HTTPS', location.protocol==='https:'?'أيوه':'لأ — المايك مش هيشتغل', location.protocol==='https:'?'ok':'bad');
+t('المتصفح', navigator.userAgent);
+t('secureContext', String(window.isSecureContext), window.isSecureContext?'ok':'bad');
+t('getUserMedia موجود', String(!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)), (navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)?'ok':'bad');
+t('WebAssembly', String(typeof WebAssembly), typeof WebAssembly==='object'?'ok':'bad');
+t('WebGL', (()=>{try{return !!document.createElement('canvas').getContext('webgl2')}catch(e){return 'خطأ: '+err(e)}})(), '');
+t('Cache Storage', String(typeof caches), typeof caches==='object'?'ok':'bad');
+(async()=>{
+ try{const est=await navigator.storage.estimate();t('مساحة التخزين', 'مستخدم '+(est.usage/1048576).toFixed(1)+' ميجا من '+(est.quota/1048576).toFixed(0)+' ميجا');}catch(e){t('مساحة التخزين','خطأ: '+err(e),'bad');}
+ try{
+   if(navigator.permissions){const p=await navigator.permissions.query({name:'microphone'});t('إذن المايك (permissions)', p.state, p.state==='granted'?'ok':(p.state==='denied'?'bad':'warn'));}
+   else t('إذن المايك (permissions)','المتصفح مش بيدعم الاستعلام','warn');
+ }catch(e){t('إذن المايك (permissions)','خطأ: '+err(e),'warn');}
+ // model cache
+ const files=['https://huggingface.co/shahlarious/next-ayah-models/resolve/main/tarteel-base/tarteel-base-encoder.int8.onnx','https://huggingface.co/shahlarious/next-ayah-models/resolve/main/tarteel-base/tarteel-base-decoder.int8.onnx'];
+ try{
+   const c=await caches.open('tasmee-model-v1');
+   for(const u of files){
+     const m=await c.match(u);
+     if(m){const b=await m.clone().blob();t('كاش: '+u.split('/').pop(),'موجود، '+b.size+' بايت','ok');}
+     else t('كاش: '+u.split('/').pop(),'مش موجود في الكاش','bad');
+   }
+   const keys=await c.keys();t('عدد الملفات في الكاش', String(keys.length));
+ }catch(e){t('فحص الكاش','خطأ: '+err(e),'bad');}
+ // ort
+ try{
+   const s=document.createElement('script');s.src='vendor/ort/ort.min.js';
+   s.onload=()=>t('ONNX Runtime','اتحمّل، إصدار '+(window.ort&&ort.env&&ort.env.versions?JSON.stringify(ort.env.versions):'غير معروف'),'ok');
+   s.onerror=()=>t('ONNX Runtime','فشل تحميل vendor/ort/ort.min.js','bad');
+   document.head.appendChild(s);
+ }catch(e){t('ONNX Runtime','خطأ: '+err(e),'bad');}
+ t('انتهى الفحص','ابعت الصورة دي زي ما هي','ok');
+})();
+document.getElementById('mic').onclick=async()=>{
+ try{
+   t('بطلب إذن المايك…','استنى','warn');
+   const st=await navigator.mediaDevices.getUserMedia({audio:true});
+   const tr=st.getAudioTracks()[0];
+   t('المايك','اشتغل — '+tr.label, 'ok');
+   st.getTracks().forEach(x=>x.stop());
+ }catch(e){t('المايك فشل', err(e), 'bad');}
+};
+</script></body></html>
