@@ -383,3 +383,10 @@ body { display: flex; flex-direction: column; max-width: 560px; margin: 0 auto; 
 .ob-opts button.on { border-color: #57D798; background: rgba(87,215,152,.14); }
 
 body.ob-mode .topbar, body.ob-mode .bottombar, body.ob-mode .tabbar { display: none !important; }
+
+.edu-tip { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 80; padding: 24px; }
+.edu-card { background: #1C1C1E; border-radius: 18px; padding: 20px; max-width: 340px; display: flex; flex-direction: column; gap: 12px; }
+.edu-title { font-size: 18px; font-weight: 700; }
+.edu-body { font-size: 14px; opacity: .8; line-height: 1.7; }
+.ag-freq { padding: 8px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.18); background: none; color: inherit; font-size: 13px; }
+.ag-freq.on { background: #57D798; color: #08150f; font-weight: 700; }
