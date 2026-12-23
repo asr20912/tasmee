@@ -310,6 +310,21 @@ function renderTabs() {
     const rb = $('resumeBtn');
     if (rb) rb.onclick = () => { openPage(resume.page); showScreen('session'); };
   }
+  if ($('tabTasks') ) {
+    const doneN = done, totalN = goal ? goal.perDay : 0;
+    const left = Math.max(0, totalN - doneN);
+    $('tabTasks').innerHTML = `<div class="goal-head">مهام اليوم</div>
+      <div class="goal-sub">جاهزة ${ar(totalN)} · متبقية ${ar(left)} · مكتملة ${ar(doneN)}</div>`;
+  }
+  if ($('tabNextReview')) {
+    const nxt = new Date(); nxt.setDate(nxt.getDate() + 1);
+    $('tabNextReview').innerHTML = `<div class="goal-head">المراجعة القادمة</div><div class="goal-sub">المراجعة القادمة خلال ${ar(24 - new Date().getHours())} ساعة</div>`;
+  }
+  if ($('tabAyah')) {
+    const v = state.quran && state.quran.verses ? Object.values(state.quran.verses)[0] : null;
+    const txt = (state.quran && state.quran.chapters && state.quran.chapters[0]) ? 'آية كل يوم — «وَرَتِّلِ ٱلْقُرْءَانَ تَرْتِيلًا»' : '';
+    $('tabAyah').innerHTML = `<div class="goal-sub">${txt}</div>`;
+  }
   if ($('tabStreak')) {
     $('tabStreak').innerHTML = `<div class="goal-head">${ar(streak)} يوم</div>
       <div class="goal-sub">خاصية المداومة تظهر لك عدد الأيام المتتالية التي تقرأ أو تتلو فيها القرآن</div>`;
@@ -339,6 +354,8 @@ function renderTabs() {
       ['إخفاء الآيات', 'hide'],
       ['جلسات قابلة للتكملة', 'resume'],
       ['قفل الجلسة على الصفحة الحالية', 'lock'],
+      ['سرعة التلاوة: ' + (localStorage.getItem('tasmee.rate') || '١') + '×', 'rate'],
+      ['حجم خط المصحف', 'fontsize'],
       ['لون صفحة المصحف: ' + (localStorage.getItem('tasmee.pageColor') === 'sepia' ? 'سيبيا' : 'أبيض'), 'pagecolor'],
     ];
     $('menuList').innerHTML = rows.map(([t, k]) => `<div class="surah-row" data-k="${k}"><span>${t}</span><span>›</span></div>`).join('');
@@ -350,6 +367,19 @@ function renderTabs() {
         if (k === 'peek') { state.peek = !state.peek; renderPage(); return; }
         if (k === 'hide') { state.hideVerses = !state.hideVerses; renderPage(); return; }
         if (k === 'resume') { state.resumable = !state.resumable; localStorage.setItem('tasmee.resumable', state.resumable ? '1' : '0'); return; }
+        if (k === 'rate') {
+          const cur = Number(localStorage.getItem('tasmee.rate') || 1);
+          const next = cur >= 1.5 ? 0.75 : cur + 0.25;
+          localStorage.setItem('tasmee.rate', String(next));
+          renderTabs(); return;
+        }
+        if (k === 'fontsize') {
+          const cur = Number(localStorage.getItem('tasmee.fs') || 30);
+          const next = cur >= 44 ? 26 : cur + 2;
+          localStorage.setItem('tasmee.fs', String(next));
+          document.documentElement.style.setProperty('--fs', next + 'px');
+          renderTabs(); return;
+        }
         if (k === 'pagecolor') {
           const cur = localStorage.getItem('tasmee.pageColor') === 'sepia' ? 'white' : 'sepia';
           localStorage.setItem('tasmee.pageColor', cur);
@@ -1505,6 +1535,7 @@ async function playSheikh(loc) {
   if (sheikhAudio) { try { sheikhAudio.pause(); } catch (e) {} }
   const au = new Audio(url);
   au.preload = 'auto';
+  au.playbackRate = Number(localStorage.getItem('tasmee.rate') || 1);
   sheikhAudio = au;
   let started = false, ended = false;
   const startAt = (t) => {
