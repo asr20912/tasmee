@@ -39,6 +39,7 @@
     </div>
   </div>
   <div class="micline" id="micline"></div>
+  <div class="livecount" id="liveCount" hidden></div>
   <div class="level"><div id="levelFill"></div></div>
 </section>
 
@@ -82,6 +83,27 @@
   <div class="sec">سجل الأخطاء</div>
   <div id="logList" class="list"></div>
   <div class="rowbtns"><button id="clearLog" class="btn danger">مسح السجل</button></div>
+</section>
+
+<section id="listen" class="screen">
+  <div class="topbar"><button class="icon-btn" id="listenBack">‹</button><div class="pb-title">الاستماع</div></div>
+  <div class="tab-wrap">
+    <div class="card">
+      <div class="goal-head">اختيار القارئ</div>
+      <select id="listenReciter" class="ag-sel">
+        <option value="Alafasy_128kbps">مشاري راشد العفاسي</option>
+        <option value="Abdul_Basit_Murattal_192kbps">عبد الباسط عبد الصمد (مرتّل)</option>
+        <option value="Husary_128kbps">محمود خليل الحصري</option>
+        <option value="Minshawy_Murattal_128kbps">محمد صديق المنشاوي</option>
+      </select>
+      <div class="ag-row"><label>عدد التكرار</label><input id="listenRepeat" type="number" min="1" max="10" value="1" /></div>
+      <div class="ag-row"><label>من صفحة</label><input id="listenFrom" type="number" min="1" max="604" value="1" /></div>
+      <button class="btn-primary" id="listenStart">استمع إلى التلاوة الصحيحة</button>
+      <div class="goal-sub" id="listenNow"></div>
+    </div>
+    <div class="goal-head" style="margin-top:14px">جلسات الاستماع</div>
+    <div id="listenList"></div>
+  </div>
 </section>
 
 <!-- ===== القايمة الجانبية ===== -->
@@ -169,9 +191,13 @@
 <section id="tabActivity" class="screen tab-screen">
   <div class="tab-wrap">
     <div class="tab-title">نشاط</div>
+    <div id="progressCards"></div>
     <div id="goalsList"></div>
     <button class="btn-primary" id="addGoalBtn">أضف هدفًا</button>
+    <button class="btn-primary" id="addHabitBtn" style="margin-top:8px;background:rgba(87,215,152,.14);color:#57D798">أضف هدف عادة</button>
     <div id="addGoalForm" class="card" hidden>
+      <div class="goal-head">بسم الله، ابدأ هدف مخصص</div>
+      <div id="goalSuggest" class="sugg"></div>
       <div class="ag-row"><button class="ag-type on" data-type="review">مراجعة</button><button class="ag-type" data-type="memorize">حفظ</button></div>
       <div class="ag-row"><label>من صفحة</label><input id="agFrom" type="number" min="1" max="604" value="1" /></div>
       <div class="ag-row"><label>إلى صفحة</label><input id="agTo" type="number" min="1" max="604" value="1" /></div>
@@ -184,6 +210,7 @@
       </div>
       <button class="btn-primary" id="agSave">حفظ الهدف</button>
     </div>
+    <div id="goalsArchive"></div>
   </div>
 </section>
 
