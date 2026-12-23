@@ -13,6 +13,14 @@ function say(type, extra) { self.postMessage(Object.assign({ type }, extra || {}
 
 let modelBytes = 0, modelFromCache = false, t0 = 0;
 
+function fetchT(url, opts, ms) {
+  return new Promise(function (resolve, reject) {
+    var c = new AbortController();
+    var t = setTimeout(function () { c.abort(); reject(new Error('السيرفر مش بيرد (' + Math.round(ms / 1000) + 'ث)')); }, ms);
+    fetch(url, Object.assign({}, opts || {}, { signal: c.signal })).then(function (r) { clearTimeout(t); resolve(r); }, function (e) { clearTimeout(t); reject(e); });
+  });
+}
+
 async function fetchCached(url, label, part, expect) {
   let cache = null;
   try { cache = await caches.open(MODEL_CACHE); } catch (e) { cache = null; }
@@ -52,7 +60,7 @@ async function fetchCached(url, label, part, expect) {
   const CHUNK = 4 * 1024 * 1024;
   let total = 0;
   try {
-    const probe = await fetch(url, { headers: { Range: 'bytes=0-0' } });
+    const probe = await fetchT(url, { headers: { Range: 'bytes=0-0' } }, 15000);
     if (probe.status === 206) {
       const cr = probe.headers.get('content-range') || '';
       const m = cr.match(/\/(\d+)/);
@@ -80,7 +88,7 @@ async function fetchCached(url, label, part, expect) {
         let lastErr = null;
         for (let attempt = 1; attempt <= 3; attempt++) {
           try {
-            const res = await fetch(url, { headers: { Range: 'bytes=' + from + '-' + to } });
+            const res = await fetchT(url, { headers: { Range: 'bytes=' + from + '-' + to } }, 60000);
             if (res.status !== 206 && res.status !== 200) throw new Error('HTTP ' + res.status);
             bytes = new Uint8Array(await res.arrayBuffer());
             if (!bytes.length) throw new Error('جزء فاضي');
