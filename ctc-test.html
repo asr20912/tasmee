@@ -1,0 +1,104 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>اختبار CTC</title>
+<style>body{font-family:system-ui,sans-serif;background:#0b1020;color:#eee;padding:14px;line-height:1.7}
+.r{background:#151b30;border:1px solid #26304d;border-radius:10px;padding:10px;margin:8px 0;white-space:pre-wrap}
+.ok{color:#4ade80}.bad{color:#f87171}.warn{color:#fbbf24}
+button{font:inherit;padding:14px;width:100%;border-radius:10px;border:0;background:#e5c76b;color:#0b1020;font-weight:700}</style></head>
+<body><h1>اختبار fastconformer CTC</h1><div id="out"></div>
+<button id="go">شغّل</button>
+<script src="vendor/ort/ort.min.js"></script>
+<script src="asr-classic.js"></script>
+<script>
+
+function hz2mel(f){return f<1000?f/(200/3):15*Math.log(f/1000)/Math.log(6.4)+15;}
+function mel2hz(m){return m<15?m*(200/3):1000*Math.pow(6.4,(m-15)/15);}
+function neoMel(audio){
+  const NFFT=512, WIN=400, HOP=160, NMEL=80, SRr=16000;
+  const nBins=NFFT/2+1, fmin=0, fmax=8000;
+  const mlo=hz2mel(fmin), mhi=hz2mel(fmax);
+  const pts=[]; for(let i=0;i<NMEL+2;i++) pts.push(mel2hz(mlo+(mhi-mlo)*i/(NMEL+1)));
+  const binHz=SRr/NFFT;
+  const fb=new Float32Array(NMEL*nBins);
+  for(let m=0;m<NMEL;m++){
+    const l=pts[m],c=pts[m+1],r=pts[m+2], enorm=2/(r-l);
+    for(let k=0;k<nBins;k++){
+      const f=k*binHz; let v=0;
+      if(f>=l&&f<=c) v=(f-l)/(c-l); else if(f>c&&f<=r) v=(r-f)/(r-c);
+      fb[m*nBins+k]=v*enorm;
+    }
+  }
+  const T=Math.floor(audio.length/HOP)+1;
+  const win=new Float64Array(WIN);
+  for(let i=0;i<WIN;i++) win[i]=0.5-0.5*Math.cos(2*Math.PI*i/WIN);
+  const out=new Float32Array(NMEL*T);
+  const fr=new Float64Array(NFFT);
+  const cosT=new Float64Array(nBins*NFFT), sinT=new Float64Array(nBins*NFFT);
+  for(let k=0;k<nBins;k++)for(let n=0;n<NFFT;n++){const a=-2*Math.PI*k*n/NFFT;cosT[k*NFFT+n]=Math.cos(a);sinT[k*NFFT+n]=Math.sin(a);}
+  for(let t=0;t<T;t++){
+    const start=t*HOP;
+    for(let i=0;i<NFFT;i++) fr[i]=0;
+    for(let i=0;i<WIN;i++){const idx=start+i; if(idx<audio.length) fr[i]=audio[idx]*win[i];}
+    for(let k=0;k<nBins;k++){
+      let sr=0,si=0;
+      for(let n=0;n<NFFT;n++){const v=fr[n]; if(v===0) continue; sr+=v*cosT[k*NFFT+n]; si+=v*sinT[k*NFFT+n];}
+      const p=sr*sr+si*si;
+      for(let m=0;m<NMEL;m++) out[m*T+t]+=fb[m*nBins+k]*p;
+    }
+  }
+  for(let i=0;i<out.length;i++) out[i]=Math.log(out[i]+1e-5);
+  return {mel:out,T:T};
+}
+
+const out=document.getElementById('out');
+const t=(k,v,c)=>{const d=document.createElement('div');d.className='r '+(c||'');d.textContent=k+' : '+v;out.appendChild(d);};
+const M='https://huggingface.co/shahlarious/next-ayah-models/resolve/main/nvidia-fastconformer-ar/';
+document.getElementById('go').onclick=async()=>{
+ try{
+  ort.env.wasm.wasmPaths=new URL('vendor/ort/',location.href).href;
+  ort.env.wasm.numThreads=1;
+  const t0=performance.now();
+  const [mdl,tok]=await Promise.all([fetch(M+'model.int8.onnx').then(r=>r.arrayBuffer()), fetch(M+'tokens.txt').then(r=>r.text())]);
+  t('تنزيل', ((mdl.byteLength+tok.length)/1048576).toFixed(0)+' ميجا في '+Math.round(performance.now()-t0)+' مللي','ok');
+  const sess=await ort.InferenceSession.create(new Uint8Array(mdl));
+  t('المدخلات', JSON.stringify(sess.inputNames)+' → '+JSON.stringify(sess.outputNames));
+  const t1=performance.now();
+  const ay=new URLSearchParams(location.search).get('ayah')||'001001';
+  t('الآية', ay);
+  const buf=await (await fetch('https://everyayah.com/data/Alafasy_128kbps/'+ay+'.mp3')).arrayBuffer();
+  const ctx=new AudioContext(); const dec=await ctx.decodeAudioData(buf);
+  const len=Math.ceil(dec.duration*16000);
+  const off=new OfflineAudioContext(1,len,16000);
+  const s=off.createBufferSource(); s.buffer=dec; s.connect(off.destination); s.start();
+  const audio=(await off.startRendering()).getChannelData(0);
+  const melF=await (await fetch('models/mel_filters.json')).json();
+  const melBins=melF.length, filters=melF.flat?melF.flat():melF;
+  const nM=neoMel(audio);
+  const mel=nM.mel, T=nM.T;
+  // per-feature normalization (NeMo)
+  const m=new Float32Array(80), sd=new Float32Array(80);
+  for(let f=0;f<80;f++){let s1=0,s2=0;for(let i=0;i<T;i++){const v=mel[f*T+i];s1+=v;s2+=v*v;}m[f]=s1/T;sd[f]=Math.sqrt(Math.max(1e-8,s2/T-m[f]*m[f]));}
+  for(let f=0;f<80;f++)for(let i=0;i<T;i++)mel[f*T+i]=(mel[f*T+i]-m[f])/(sd[f]+1e-5);
+  const feeds={};
+  feeds[sess.inputNames[0]]=new ort.Tensor('float32',mel,[1,80,T]);
+  if(sess.inputNames[1]) feeds[sess.inputNames[1]]=new ort.Tensor('int64',BigInt64Array.from([BigInt(T)]),[1]);
+  const t2=performance.now();
+  const r=await sess.run(feeds);
+  const ms=Math.round(performance.now()-t2);
+  const logits=r[sess.outputNames[0]];
+  t('زمن التحليل', ms+' مللي ('+(len/16000/(ms/1000)).toFixed(2)+'× سرعة الوقت الحقيقي)', ms<3000?'ok':'warn');
+  t('شكل الخرج', JSON.stringify(logits.dims));
+  // tokens
+  const map={};
+  for(const line of tok.split('\n')){const p=line.trim().split(' ');if(p.length>=2)map[+p[p.length-1]]=p.slice(0,-1).join(' ');}
+  const [,TT,V]=logits.dims;
+  let prev=-1, parts=[];
+  for(let i=0;i<TT;i++){let best=0,bv=-1e9;for(let v=0;v<V;v++){const val=logits.data[i*V+v];if(val>bv){bv=val;best=v;}}
+    if(best!==prev&&best!==1024&&map[best]!=='<blk>'){parts.push(map[best]||'');}
+    prev=best;}
+  t('النص', parts.join('').replace(/\u2581/g,' ').trim()||'(فاضي)','ok');
+  let hist={};for(let i=0;i<Math.min(TT,400);i++){let best=0,bv=-1e9;for(let v=0;v<V;v++){const val=logits.data[i*V+v];if(val>bv){bv=val;best=v;}}hist[best]=(hist[best]||0)+1;}
+  const top=Object.entries(hist).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([k,v])=>k+'×'+v+'='+(map[k]||'?')).join(', ');
+  t('أكثر الرموز', top);
+ }catch(e){t('فشل',(e&&e.message||String(e)),'bad');}
+};
+</script></body></html>
