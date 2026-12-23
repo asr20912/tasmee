@@ -32,11 +32,13 @@
 <!-- ===== الجلسة ===== -->
 <section id="session" class="screen">
   <div class="page-stage" id="stage">
+    <div class="livetext" id="liveText" hidden></div>
     <div class="page-sheet" id="sheet">
       <iframe id="mushaf" class="mushaf-iframe" title="صفحة المصحف"></iframe>
+      <iframe id="mushaf2" class="mushaf-iframe" title="الصفحة التالية"></iframe>
     </div>
   </div>
-  <div class="micline" id="micline">اضغط المايك وسجّل الصفحة</div>
+  <div class="micline" id="micline"></div>
   <div class="level"><div id="levelFill"></div></div>
 </section>
 
@@ -117,22 +119,16 @@
   <button id="pausePlay" class="pb-btn play">متابعة</button>
 </div>
 
-<!-- نافذة الكلمة -->
-<div id="pop" class="pop" hidden>
-  <h4 id="popTitle">الكلمة دي صح ولا غلط؟</h4>
-  <div class="row" id="popUserRow">
-    <button class="play" id="popUser">▶</button>
-    <div class="lbl">تسجيلك انت</div>
-  </div>
-  <div class="row">
-    <button class="play" id="popReciter">▶</button>
-    <div class="lbl">القارئ — من أول الآية</div>
-  </div>
-  <div class="btns">
-    <button class="btn yes" id="popRight">صح، قلتها صح</button>
-    <button class="btn no" id="popWrong">لا، دي غلط</button>
-  </div>
+<!-- قائمة الكلمة — صغيرة وبتفتح جنب الكلمة -->
+<div id="wordMenu" class="wordmenu" hidden>
+  <div class="wm-arrow" id="wmArrow"></div>
+  <div class="wm-head" id="wmHead">الكلمة</div>
+  <button class="wm-item ok" id="wmRight">صح</button>
+  <button class="wm-item bad" id="wmWrong">خطأ</button>
+  <button class="wm-item" id="wmUser">استماع لقراءتي</button>
+  <button class="wm-item" id="wmSheikh">استماع للشيخ</button>
 </div>
+<div id="wordMenuBack" class="wm-back" hidden></div>
 
 <div class="modelbar" id="modelBar">
   <div class="t" id="modelText">جاري تجهيز الموديل…</div>
