@@ -42,7 +42,7 @@ const state = {
   locateBusy: false,
   lastLocate: null,
   surahPage: {},
-  hideVerses: false,
+  hideVerses: localStorage.getItem('tasmee.hideVerses') === '1',
   hideAyahMarks: localStorage.getItem('tasmee.hideAyahMarks') === '1',
 };
 
@@ -1263,6 +1263,10 @@ function renderPage() {
   fitSheet();
   try { preloadPageAudio(); } catch (e) {}
   try { applyPageColor(); } catch (e) {}
+  if ($('hideBtn')) {
+    $('hideBtn').classList.toggle('off', !!state.hideVerses);
+    $('hideBtn').title = state.hideVerses ? 'إظهار الآيات' : 'إخفاء الآيات';
+  }
   paintMarkIcon();
   setTimeout(paintMarks, 300);
   setTimeout(paintMarks, 1200);
@@ -1321,6 +1325,14 @@ function paintMarks() {
     Object.keys(lastOf).forEach((k2) => { wmap[lastOf[k2].loc].classList.toggle('tm-noaya', !!state.hideAyahMarks); });
   } catch (e) {}
   state.badLive = marks.filter((m) => m.status === 'bad').length;
+  if (state.hideVerses) {
+    try {
+      const wm = win.__wordMap || {};
+      const keys = Object.keys(wm);
+      const upto = state.liveWords || 0;
+      keys.forEach((loc, i) => { wm[loc].classList.toggle('tm-hidden', i >= upto); });
+    } catch (e) {}
+  }
   if (state.peek && state.peekKey !== (state.liveIdx || 0)) {
     state.peekKey = state.liveIdx || 0;
     try {
@@ -2276,7 +2288,14 @@ function bind() {
   $('tbSearch').onclick = () => { openDrawer(); setTimeout(() => { const s = $('search'); if (s) s.focus(); }, 60); };
   $('tbSet').onclick = () => openDrawer();
   $('tbMark').onclick = () => toggleBookmark();
-  $('hideBtn').onclick = () => { state.hideVerses = !state.hideVerses; renderPage(); };
+  $('hideBtn').onclick = () => {
+    state.hideVerses = !state.hideVerses;
+    localStorage.setItem('tasmee.hideVerses', state.hideVerses ? '1' : '0');
+    $('hideBtn').classList.toggle('off', state.hideVerses);
+    $('hideBtn').title = state.hideVerses ? 'إظهار الآيات' : 'إخفاء الآيات';
+    paintMarks();
+    setMic(state.hideVerses ? 'الآيات مخفية — اقرأ والكلمات تظهر لوحدها' : 'الآيات ظاهرة');
+  };
   $('prevBtn').onclick = () => { if (state.page > 1) openPage(state.page - 1); };
   $('nextBtn').onclick = () => { if (state.page < 604) openPage(state.page + 1); };
   let pressTimer = null, longPressed = false;
