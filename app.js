@@ -1673,10 +1673,14 @@ function renderPage() {
     frame.setAttribute('src', want);
   }
   const surahNums = [...new Set(words.map((w) => Number(w.loc.split(':')[0])))];
-  const surahs = surahNums.map((s) => (state.quran.chapters[s - 1] || [0, ''])[1]);
-  $('pbSurah').textContent = surahs.length ? surahs.join(' – ') : (pg.surah || '');
-  $('pbMeta').textContent = `صفحة ${ar(n)} | الجزء ${ar(pg.juz || '')} | الحزب ${ar(pg.hizb || '')}`;
-  setMic(state.ready ? 'اضغط المايك واقرأ' : `بيحمّل الموديل ${ar(state.modelPct || 0)}٪…`);
+  const chs0 = hasQuran() ? state.quran.chapters : (state.surahsList || []);
+  const surahs = surahNums.map((s) => ((chs0[s - 1] || [0, ''])[1] || ''));
+  let title = surahs.length ? surahs.join(' – ') : (pg.surah || '');
+  if (!title && state.pageMeta && state.pageMeta[String(n)] && state.pageMeta[String(n)].surahs) title = state.pageMeta[String(n)].surahs.join(' – ');
+  $('pbSurah').textContent = title || ('صفحة ' + ar(n));
+  const meta = `صفحة ${ar(n)}` + (pg.juz ? ` | الجزء ${ar(pg.juz)}` : '') + (pg.hizb ? ` | الحزب ${ar(pg.hizb)}` : '');
+  $('pbMeta').textContent = meta;
+  setMic(state.ready ? 'اضغط المايك واقرأ' : (state.modelStarted ? `بنزّل الموديل الصوتي ${ar(state.modelPct || 0)}٪…` : 'الموديل الصوتي مش متحمّل — دوس المايك عشان ينزّل'));
   const first = words[0] ? words[0].loc.split(':').map(Number) : null;
   $('reciterAudio').src = first ? reciterUrl(first[0], first[1]) : '';
   fitSheet();
@@ -3022,6 +3026,11 @@ function bind() {
     if (window.__log) window.__log('data', 'surahs.json → ' + list.length + ' سورة');
     try { renderTabs(); } catch (e) {}
   }).catch((e) => { if (window.__log) window.__log('data', 'fail(surahs.json) → ' + ((e && e.message) || e), '', true); });
+  fetch('pages.json').then((r) => r.json()).then((pj) => {
+    state.pageMeta = (pj && pj.meta) || {};
+    if (window.__log) window.__log('data', 'pages.json → meta ' + Object.keys(state.pageMeta).length + ' صفحة');
+    if (state.page) { try { renderPage(); } catch (e) {} }
+  }).catch((e) => { if (window.__log) window.__log('data', 'fail(pages.json) → ' + ((e && e.message) || e), '', true); });
   // البيانات تتحمّل في الخلفية — الشل والتابات بتظهر فورًا
   loadData().catch((e) => { if (window.__log) window.__log('data', 'fail(loadData) → ' + ((e && e.message) || e), '', true); });
   tmark('data');
