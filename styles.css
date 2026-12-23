@@ -493,3 +493,15 @@ body.ob-mode .topbar, body.ob-mode .bottombar, body.ob-mode .tabbar { display: n
   .tb-back svg { width: 16px; height: 16px; }
   .pb-surah { font-size: 13px; }
 }
+
+/* ===== سجل الأعطال ===== */
+.logbadge { position: absolute; top: 2px; inset-inline-end: 2px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 999px; background: var(--red); color: #fff; font-size: 9px; line-height: 15px; text-align: center; font-weight: 700; }
+#tbSet { position: relative; }
+#techlog { overflow-y: auto; }
+.techlist { display: flex; flex-direction: column; gap: 6px; padding: 4px 0 8px; }
+.techrow { display: flex; gap: 8px; align-items: baseline; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; font-size: 11px; }
+.techrow .tk { flex: 0 0 auto; font-weight: 700; font-size: 10px; padding: 1px 6px; border-radius: 6px; background: var(--panel2); color: var(--muted); }
+.techrow .tk.js, .techrow .tk.promise { color: var(--red); }
+.techrow .tk.fetch, .techrow .tk.model, .techrow .tk.font { color: var(--amber); }
+.techrow .tm { flex: 1; min-width: 0; word-break: break-word; direction: rtl; unicode-bidi: plaintext; }
+.techrow .tt { flex: 0 0 auto; color: var(--muted); font-size: 10px; }
