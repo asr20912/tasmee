@@ -888,9 +888,12 @@ const WORKER_MULT = Number(localStorage.getItem('tasmee.workerMult') || 0);
 /** لاختبار الأجهزة البطيئة: نفس المحرّك، بس الاستنتاج بيتم ببطء K× (بحرق وقت في الـworker) */
 async function patchedWorkerUrl(mult) {
   let txt = await (await fetch('asr-worker.js')).text();
+  const ortUrl = new URL('vendor/ort/ort.min.js', location.href).href;
+  const ctcUrl = new URL('ctc.js', location.href).href;
+  const ortDir = new URL('vendor/ort/', location.href).href;
   txt = txt.replace("importScripts('vendor/ort/ort.min.js', 'ctc.js')",
-    "importScripts('" + location.origin + "/vendor/ort/ort.min.js', '" + location.origin + "/ctc.js')");
-  txt = txt.replace("new URL('vendor/ort/', self.location.href).href", "('" + location.origin + "/vendor/ort/')");
+    "importScripts('" + ortUrl + "', '" + ctcUrl + "')");
+  txt = txt.replace("new URL('vendor/ort/', self.location.href).href", "('" + ortDir + "')");
   txt += "\n(function(){var K=" + mult + ";if(!self.ort||K<=1)return;var c=ort.InferenceSession.create.bind(ort.InferenceSession);" +
     "ort.InferenceSession.create=async function(){var s=await c.apply(null,arguments);var r=s.run.bind(s);" +
     "s.run=async function(){var t0=performance.now();var o=await r.apply(null,arguments);var el=performance.now()-t0;" +
@@ -917,7 +920,13 @@ function startWorker() {
 function attachWorker(w) {
   w.onmessage = (ev) => {
     const m = ev.data || {};
-    if (m.type === 'progress') { modelBar(m.msg, (m.pct || 0)); return; }
+    if (m.type === 'progress') {
+      const label = m.cached ? m.msg : (m.msg + ' · بيتحمّل مرة واحدة بس');
+      modelBar(label, (m.pct || 0));
+      return;
+    }
+    if (m.type === 'ready') { state.modelInfo = { ms: m.modelMs, bytes: m.modelBytes, fromCache: m.fromCache }; return; }
+    if (m.type === 'quota') { setMic('مساحة التخزين مش كفاية — مسحنا كاش قديم'); return; }
     if (m.type === 'ready') {
       workerReady = true; state.ready = true;
       $('modelBar').classList.add('done');
@@ -1051,6 +1060,9 @@ async function initModel() {
   try {
     if (typeof WebAssembly !== 'object') throw new Error('المتصفح مش بيدعم WebAssembly');
     modelBar('بنشغّل المحرّك…', 0.01);
+    try {
+      if (navigator.storage && navigator.storage.persist) state.persisted = await navigator.storage.persist();
+    } catch (e) {}
     startWorker();
   } catch (e) {
     state.ready = false;
