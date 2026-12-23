@@ -464,7 +464,7 @@ function renderTechLog() {
   if ($('techCount')) $('techCount').textContent = list.length ? ar(list.length) + ' حدث مسجّل · ' + ar(errN) + ' خطأ (الأحدث فوق)' : 'مفيش أحداث مسجلة';
   if (!box) return;
   box.innerHTML = list.length
-    ? list.map((e) => `<div class="techrow${e.e ? ' iserr' : ''}"><span class="tk ${e.k}">${e.k}</span><span class="tm">${e.m}${e.x ? '<br><span style="opacity:.6">' + e.x + '</span>' : ''}</span><span class="tt">${e.ms == null ? '' : ar(e.ms) + 'ms'}</span></div>`).join('')
+    ? list.map((e) => `<div class="techrow${e.e ? ' iserr' : ''}"><span class="lgk k-${e.k}">${e.k}</span><span class="tm">${e.m}${e.x ? '<br><span style="opacity:.6">' + e.x + '</span>' : ''}</span><span class="tt">${e.ms == null ? '' : ar(e.ms) + 'ms'}</span></div>`).join('')
     : '<div class="card" style="text-align:center">مفيش أحداث مسجلة.</div>';
 }
 
