@@ -468,8 +468,8 @@ function paintMarks() {
   for (let i = 0; i < words.length; i++) {
     if (res && res.words[i]) {
       const st = res.words[i].status;
-      if (st && st !== 'ok') marks.push({ loc: words[i].loc, status: st === 'review' ? 'miss' : 'bad' });
-      else if (st === 'ok') marks.push({ loc: words[i].loc, status: 'ok' });
+      if (st === 'review' || st === 'missing') marks.push({ loc: words[i].loc, status: 'miss' });
+      else if (st && st !== 'ok') marks.push({ loc: words[i].loc, status: 'bad' });
     } else if (i < live) {
       marks.push({ loc: words[i].loc, status: 'live' });
     }
