@@ -306,6 +306,7 @@ function showScreen(name) {
   } catch (e) {}
   if (name === 'home') renderHome();
   if (name === 'log') renderLog();
+  setTimeout(() => { try { auditImages(name); } catch (e) {} }, 400);
   if (name === 'techlog') renderTechLog();
   const onSession = name === 'session';
   $('hideBtn').hidden = !onSession;
@@ -543,6 +544,22 @@ async function ensureMushafBundle() {
       }
     } catch (e) {}
   }
+}
+
+/** فحص الصور: أي صورة مش بتحمّل (naturalWidth === 0) تتسجل في السجل */
+function auditImages(where) {
+  try {
+    const imgs = document.images || [];
+    let bad = 0;
+    for (const im of imgs) {
+      if (im.complete && im.naturalWidth === 0) {
+        bad++;
+        if (window.__log) window.__log('ui', 'صورة مش بتحمّل: ' + (im.currentSrc || im.src || '?').slice(-70) + ' (' + where + ')', '', true);
+      }
+    }
+    if (window.__log) window.__log('ui', 'فحص الصور (' + where + '): ' + imgs.length + ' صورة، فاشلة ' + bad);
+    return bad;
+  } catch (e) { return 0; }
 }
 
 function renderTabs() {
