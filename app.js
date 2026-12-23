@@ -469,7 +469,7 @@ function renderTechLog() {
 }
 
 /** حزمة المصحف: نص الصفحات + الفهرس + خطوط QCF — تنزيل مرة واحدة في كاش مستقل */
-const MUSHAF_CACHE = 'tasmee-mushaf-v1';
+const MUSHAF_CACHE = 'tasmee-mushaf-v2';
 const mushafBundle = { done: 0, total: 0, ready: false, busy: false };
 
 function paintBoot() {
@@ -533,6 +533,15 @@ async function ensureMushafBundle() {
   paintBoot();
   if (mushafBundle.ready) {
     try { localStorage.setItem('tasmee.mushafBundle', '1'); } catch (e) {}
+    try {
+      const all = await caches.keys();
+      for (const n of all) {
+        if (n.indexOf('tasmee-mushaf-') === 0 && n !== MUSHAF_CACHE) {
+          await caches.delete(n);
+          if (window.__log) window.__log('data', 'مسح حزمة مصحف قديمة: ' + n);
+        }
+      }
+    } catch (e) {}
   }
 }
 
