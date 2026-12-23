@@ -2829,7 +2829,12 @@ function bind() {
   if ($('techCopy')) $('techCopy').onclick = async () => {
     const txt = window.__logText ? window.__logText() : '';
     let ok = false;
-    try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) { ok = false; }
+    try {
+      ok = await Promise.race([
+        navigator.clipboard.writeText(txt).then(() => true).catch(() => false),
+        new Promise((r) => setTimeout(() => r(false), 700)),
+      ]);
+    } catch (e) { ok = false; }
     if (!ok) {
       try {
         const ta = document.createElement('textarea');
