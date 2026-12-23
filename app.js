@@ -242,7 +242,7 @@ function fitSheet() {
   state.sheetY = (sh - SHEET_H * k) / 2;
   setSheetDrag(0, false);
 }
-window.addEventListener('resize', function () { try { fitSheet(); } catch (e) {} });
+window.addEventListener('resize', function () { try { fitSheet(); } catch (e) {} try { placeDbg(); } catch (e) {} });
 
 function fitPage() {
   const box = $('mushaf');
@@ -270,6 +270,7 @@ function fitPage() {
 /* ---------------- تنقّل ---------------- */
 function showScreen(name) {
   setTimeout(() => { try { fitSheet(); } catch (e) {} }, 30);
+  setTimeout(() => { try { placeDbg(); } catch (e) {} }, 60);
   // أول تشغيل: مفيش الرئيسية قبل الإقلاع
   try { if (name === 'home' && localStorage.getItem('tasmee.onboarded') !== '1') name = 'onboarding'; } catch (e) {}
   document.body.classList.toggle('ob-mode', name === 'onboarding');
