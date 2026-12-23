@@ -202,9 +202,11 @@
       var fontName = 'QCF_P' + padded;
       if (currentFontStyle) { currentFontStyle.remove(); currentFontStyle = null; }
       var style = document.createElement('style');
-      var src = 'https://cdn.jsdelivr.net/gh/nuqayah/qpc-fonts@master/mushaf-woff2/QCF_P' + padded + '.woff2';
+      // خطوط الصفحة على نفس هوست التطبيق — مفيش CDN خارجي
+      var local = new URL('../fonts/QCF_P' + padded + '.woff2', location.href).href;
+      var cdn = 'https://cdn.jsdelivr.net/gh/nuqayah/qpc-fonts@master/mushaf-woff2/QCF_P' + padded + '.woff2';
       style.textContent =
-        "@font-face{font-family:'" + fontName + "';src:url('" + src + "') format('woff2');font-display:block;}";
+        "@font-face{font-family:'" + fontName + "';src:url('" + local + "') format('woff2');font-display:block;}";
       document.head.appendChild(style);
       currentFontStyle = style;
       return fontName;
