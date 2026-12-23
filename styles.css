@@ -405,3 +405,27 @@ body.ob-mode .topbar, body.ob-mode .bottombar, body.ob-mode .tabbar { display: n
 .juzbar { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 10px; }
 .juzbar button { flex: 0 0 auto; border: 1px solid rgba(87,215,152,.4); background: rgba(87,215,152,.08); color: #57D798; border-radius: 999px; padding: 6px 12px; font-family: inherit; font-size: 13px; }
 .wm-hist { max-height: 120px; overflow: auto; font-size: 12px; opacity: .85; padding: 6px 10px; }
+
+.splash { position: fixed; inset: 0; z-index: 999; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: #0d0f12; color: #f1ece2; transition: opacity .45s; }
+.splash.hide { opacity: 0; pointer-events: none; }
+.splash-logo { font-size: 40px; font-weight: 700; color: #57D798; letter-spacing: 1px; }
+.splash-sub { font-size: 14px; opacity: .65; }
+.splash-dot { width: 26px; height: 26px; margin-top: 14px; border-radius: 50%; border: 3px solid rgba(87,215,152,.25); border-top-color: #57D798; animation: spin 900ms linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.ring-wrap { display: flex; align-items: center; gap: 14px; }
+.ring-num { font-size: 26px; font-weight: 700; color: #57D798; }
+.playerbar { position: fixed; inset-inline: 10px; bottom: 86px; z-index: 40; display: flex; align-items: center; gap: 10px; background: rgba(20,24,28,.94); border: 1px solid rgba(255,255,255,.08); border-radius: 16px; padding: 8px 10px; color: #f1ece2; }
+.pl-btn { width: 36px; height: 36px; border-radius: 50%; border: none; background: #57D798; color: #08120c; font-size: 15px; }
+.pl-meta { flex: 1; overflow: hidden; }
+.pl-title { font-size: 13px; }
+.pl-sub { font-size: 11px; opacity: .6; }
+.pl-x { background: none; border: none; color: inherit; opacity: .6; font-size: 15px; }
+.juzpick { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; }
+.juzpick button { border: 1px solid rgba(255,255,255,.18); background: transparent; color: inherit; border-radius: 10px; padding: 5px 9px; font-family: inherit; font-size: 12px; }
+.juzpick button.on { border-color: #57D798; color: #57D798; background: rgba(87,215,152,.12); }
+
+.wheel { width: 100%; accent-color: #57D798; margin: 6px 0 2px; }
+
+.heatgrid { display: grid; grid-template-columns: repeat(30, 1fr); gap: 2px; margin-top: 10px; }
+.hm { aspect-ratio: 1; border-radius: 2px; background: rgba(255,255,255,.08); }
+.hm.on { background: #57D798; }
