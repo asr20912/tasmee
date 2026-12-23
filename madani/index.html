@@ -159,12 +159,12 @@
       width: 0; height: 0;
       vertical-align: baseline;
     }
-    /* تلوين الحروف نفسها زي ترتيل: أحمر غلط، أخضر صح، أصفر تشكيل، بني للمراجعة. */
-    .word.tm-ok { color: #3fb950; }
+    /* قاعدة بلال: أحمر للغلط، أصفر للناقص، الصح بلون النص العادي — مفيش أي لون تاني. */
+    .word.tm-ok { color: inherit; }
     .word.tm-bad { color: #f85149; }
-    .word.tm-miss { color: #d29922; }
-    .word.tm-tashkeel { color: #e3b341; }
-    .word.tm-live { color: #3fb950; box-shadow: inset 0 -0.055em 0 rgba(63, 185, 80, 0.85); }
+    .word.tm-miss { color: #d4a017; }
+    .word.tm-tashkeel { color: inherit; }
+    .word.tm-live { color: inherit; box-shadow: inset 0 -0.055em 0 currentColor; }
   </style>
 </head>
 
@@ -429,6 +429,14 @@
     fetch('quran_pages.json').then(function (r) { return r.json(); }).then(function (d) {
       initializeData(d);
       // خريطة loc → عنصر الكلمة (للتمييز من التطبيق)
+      document.addEventListener('click', function (ev) {
+        var el = ev.target && ev.target.closest ? ev.target.closest('.word') : null;
+        if (!el || !el.dataset.loc) return;
+        try {
+          var r = el.getBoundingClientRect();
+          parent.postMessage({ type: 'tasmee-word', loc: el.dataset.loc, x: r.left + r.width / 2, y: r.top, h: r.height }, '*');
+        } catch (e) {}
+      }, true);
       window.__wordMap = {};
       var seen = {};
       document.querySelectorAll('#quran-page .word').forEach(function (el) {
