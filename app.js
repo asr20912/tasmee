@@ -667,6 +667,7 @@ async function check(blob) {
     const audio = await decodeTo16k(blob);
     const chunks = await transcribeLong(audio);
     const hyp = chunks.map((c) => c.words.join(' ')).join(' ').trim();
+    state.lastHyp = hyp;
     if (!hyp) {
       let rms = 0; for (let i = 0; i < audio.length; i++) rms += audio[i] * audio[i];
       rms = Math.sqrt(rms / Math.max(1, audio.length));
@@ -908,4 +909,17 @@ function bind() {
   initModel();
 })();
 
-window.__tasmee = { state, openPage, renderPage, showSummary, openPop, endSession, showScreen, locatePage, pageWords, paintLive };
+window.__tasmee = { state, openPage, renderPage, showSummary, openPop, endSession, showScreen, locatePage, pageWords, paintLive, check, paintMarks };
+window.__tasmee.testUrl = async (url, page) => {
+  if (page) openPage(page);
+  const blob = await (await fetch(url)).blob();
+  await check(blob);
+  const res = state.results[state.page];
+  return {
+    page: state.page,
+    words: res ? res.words.length : 0,
+    bad: res ? res.words.filter((w) => w.status === 'wrong' || w.status === 'bad').length : 0,
+    review: res ? res.words.filter((w) => w.status === 'review' || w.status === 'missing').length : 0,
+    mic: $('micline').textContent,
+  };
+};
