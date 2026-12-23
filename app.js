@@ -424,6 +424,7 @@ function openPage(n) {
   state.corrections = {};
   localStorage.setItem('tasmee.lastPage', String(state.page));
   state.pagePicked = true;
+  state.showMissing = false;
   showScreen('session');
   renderPage();
 }
@@ -466,11 +467,12 @@ function paintMarks() {
   const res = state.results[state.page];
   const live = state.liveWords || 0;
   for (let i = 0; i < words.length; i++) {
+    if (live > 0 && i === live - 1) { marks.push({ loc: words[i].loc, status: 'live' }); continue; }
     if (res && res.words[i]) {
       const st = res.words[i].status;
-      if (st === 'review' || st === 'missing') marks.push({ loc: words[i].loc, status: 'miss' });
+      if (st === 'review' || st === 'missing') { if (state.showMissing) marks.push({ loc: words[i].loc, status: 'miss' }); }
       else if (st && st !== 'ok') marks.push({ loc: words[i].loc, status: 'bad' });
-    } else if (i < live) {
+    } else if (live > 0 && i === live - 1) {
       marks.push({ loc: words[i].loc, status: 'live' });
     }
   }
@@ -481,6 +483,7 @@ function paintMarks() {
 async function startRec(locate = false) {
   if (!state.ready) { state.pendingRec = true; setMic(`الموديل لسه بينزل ${ar(state.modelPct || 0)}٪ — هبدأ لوحدي أول ما يخلص`); return; }
   state.locate = locate;
+  state.showMissing = false;
   state.liveStopped = false;
   state.liveWords = 0;
   state.liveAudio = [];
@@ -707,6 +710,7 @@ function recompute(res) {
 }
 
 function showSummary(res) {
+  state.showMissing = true;
   recompute(res);
   const bits = [`إتقان ${ar(res.mastery)}٪`, `صح ${ar(res.ok)}/${ar(res.total)}`];
   if (res.bad) bits.push(`غلط ${ar(res.bad)}`);
