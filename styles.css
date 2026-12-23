@@ -461,3 +461,5 @@ body.ob-mode .topbar, body.ob-mode .bottombar, body.ob-mode .tabbar { display: n
 .wordmenu { min-width: 0; max-width: calc(100vw - 16px); }
 .wm-meta { white-space: normal; word-break: break-word; }
 .tag { padding: 6px 12px; }
+
+.dbgtext { position: absolute; left: 10px; right: 10px; top: calc(48px * var(--su) + 26px); z-index: 7; font-size: 11px; line-height: 1.5; color: var(--muted); background: rgba(0,0,0,.35); border-radius: 8px; padding: 4px 8px; }
