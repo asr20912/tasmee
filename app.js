@@ -297,6 +297,7 @@ function showScreen(name) {
   } catch (e) {}
   if (name === 'home') renderHome();
   if (name === 'log') renderLog();
+  if (name === 'techlog') renderTechLog();
   const onSession = name === 'session';
   $('hideBtn').hidden = !onSession;
   $('prevBtn').hidden = !onSession;
@@ -443,6 +444,17 @@ function renderSurahTab() {
       else setMic('مقدرتش ألاقي صفحة السورة دي');
     };
   });
+}
+
+/** سجل الأعطال التقني */
+function renderTechLog() {
+  const list = (window.__logRead ? window.__logRead() : []).slice().reverse();
+  const box = $('techList');
+  if ($('techCount')) $('techCount').textContent = list.length ? ar(list.length) + ' حدث مسجّل (الأحدث فوق)' : 'مفيش أعطال مسجلة';
+  if (!box) return;
+  box.innerHTML = list.length
+    ? list.map((e) => `<div class="techrow"><span class="tk ${e.k}">${e.k}</span><span class="tm">${e.m}${e.x ? '<br><span style="opacity:.6">' + e.x + '</span>' : ''}</span><span class="tt">${e.t}</span></div>`).join('')
+    : '<div class="card" style="text-align:center">مفيش أعطال مسجلة.</div>';
 }
 
 function renderTabs() {
@@ -648,6 +660,7 @@ function renderTabs() {
       ['أسلوب التلاوة: ' + (localStorage.getItem('tasmee.style') === 'mujawwad' ? 'مجوّد' : 'مرتّل'), 'style'],
       ['تحقق من التحديثات', 'checkupd'],
       ['عرض النص المُتعرَّف عليه: ' + (localStorage.getItem('tasmee.showHyp') === '1' ? 'ظاهر' : 'مخفي'), 'hyp'],
+      ['سجل الأعطال (تقني) — ' + ar((window.__logRead ? window.__logRead() : []).length) + ' حدث', 'techlog'],
       ['حفظ البيانات الصوتية: ' + (localStorage.getItem('tasmee.keepAudio') === '1' ? 'محفوظ' : 'مؤقت'), 'audio'],
       ['القارئ الخارق: ' + (localStorage.getItem('tasmee.superReader') === '1' ? 'مفتوح' : 'مقفول'), 'super'],
       ['جلسات الاستماع', 'listen'],
@@ -729,6 +742,7 @@ function renderTabs() {
           }, 1800)).catch(() => setMic('مقدرتش أتحقق من التحديث'));
           return;
         }
+        if (k === 'techlog') { showScreen('techlog'); renderTechLog(); return; }
         if (k === 'hyp') {
           const on = localStorage.getItem('tasmee.showHyp') === '1';
           localStorage.setItem('tasmee.showHyp', on ? '0' : '1');
@@ -1021,13 +1035,14 @@ function startWorker() {
 function attachWorker(w) {
   w.onmessage = (ev) => {
     const m = ev.data || {};
+    if (m.type === 'log') { if (window.__log) window.__log(m.kind || 'model', m.msg || ''); return; }
     if (m.type === 'progress') {
       const label = m.cached ? m.msg : (m.msg + ' · بيتحمّل مرة واحدة بس');
       modelBar(label, (m.pct || 0));
       return;
     }
-    if (m.type === 'ready') { state.modelInfo = { ms: m.modelMs, bytes: m.modelBytes, fromCache: m.fromCache }; }
-    if (m.type === 'quota') { setMic('مساحة التخزين مش كفاية — مسحنا كاش قديم'); return; }
+    if (m.type === 'ready') { state.modelInfo = { ms: m.modelMs, bytes: m.modelBytes, fromCache: m.fromCache }; if (window.__log) window.__log('model', 'الموديل جاهز في ' + Math.round(m.modelMs || 0) + 'ms' + (m.fromCache ? ' (من الكاش)' : ' (تنزيل جديد)')); }
+    if (m.type === 'quota') { if (window.__log) window.__log('model', 'مساحة التخزين مش كفاية: ' + (m.msg || '')); setMic('مساحة التخزين مش كفاية — مسحنا كاش قديم'); return; }
     if (m.type === 'ready') {
       workerReady = true; state.ready = true; tmark('model');
       $('modelBar').classList.add('done');
@@ -1037,6 +1052,7 @@ function attachWorker(w) {
     }
     if (m.type === 'cancelled') return;
     if (m.type === 'error') {
+      if (window.__log) window.__log('model', 'فشل تجهيز الموديل: ' + (m.message || m.name || '?'));
       workerReady = false; state.ready = false;
       $('modelText').textContent = 'الموديل مشتغلش: ' + (m.message || m.name || 'خطأ غير معروف');
       setMic('الموديل مشتغلش: ' + (m.message || 'خطأ غير معروف'));
@@ -1358,6 +1374,7 @@ function renderPage() {
       f3.setAttribute('src', want3);
     }
   }
+  frame.onerror = () => { if (window.__log) window.__log('iframe', 'فشل تحميل صفحة المصحف: ' + want); };
   if (frame.getAttribute('src') !== want) {
     frame.onload = () => {
       try {
@@ -1365,6 +1382,7 @@ function renderPage() {
         if (w && w.setDark) w.setDark(document.documentElement.dataset.theme === 'night');
       } catch (e) {}
       tmark('iframe');
+      try { const d0 = frame.contentDocument; if (d0 && d0.fonts) { setTimeout(() => { try { const st2 = d0.fonts.status; if (st2 !== 'loaded') window.__log && window.__log('font', 'خط صفحة المصحف لسه مش محمّل بعد ٣ ثواني — الحالة: ' + st2 + ' (' + want + ')'); } catch (e) {} }, 3000); } } catch (e) {}
       paintMarks(); fitSheet();
     };
     frame.setAttribute('src', want);
@@ -2628,6 +2646,13 @@ function bind() {
   if ($('listenBack')) $('listenBack').onclick = () => { listenStop = true; if (state.listenAudio) { try { state.listenAudio.pause(); } catch (e) {} } showTab('tabMenu'); };
   if ($('listenStart')) $('listenStart').onclick = () => { startListening(); };
   $('drLog').onclick = () => { closeDrawer(); showScreen('log'); };
+  if ($('drTech')) $('drTech').onclick = () => { closeDrawer(); showScreen('techlog'); };
+  if ($('techCopy')) $('techCopy').onclick = async () => {
+    const list = (window.__logRead ? window.__logRead() : []);
+    const txt = list.map((e) => e.d + ' ' + e.t + ' [' + e.k + '] ' + e.m + (e.x ? ' | ' + e.x : '')).join('\n') || 'مفيش أعطال';
+    try { await navigator.clipboard.writeText(txt); setMic('اتنسخ السجل — الصقه في واتساب'); } catch (e) { setMic('مقدرتش أنسخ — حدد النص بإيدك'); }
+  };
+  if ($('techClear')) $('techClear').onclick = () => { if (window.__logClear) window.__logClear(); renderTechLog(); setMic('اتمسح السجل'); };
   $('drPlan').onclick = () => { closeDrawer(); if (state.page) showScreen('session'); };
   $('drAbout').onclick = () => { closeDrawer(); alert('تسميع — تطبيق مجاني لتسميع القرآن.\nالموديل بيشتغل جوه المتصفح، وصوتك مبيطلعش من جهازك.'); };
   $('drMushaf').onclick = () => alert('المصحف: مصحف المدينة (حفص عن عاصم).');
