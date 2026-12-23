@@ -100,6 +100,53 @@
   <div class="dr-note">كل حاجة بتشتغل جوه المتصفح. صوتك مبيطلعش من جهازك.</div>
 </aside>
 
+<!-- شاشات التابات الأربعة -->
+<section id="tabDashboard" class="screen tab-screen">
+  <div class="tab-wrap">
+    <div class="tab-greet" id="tabGreet">السلام عليكم</div>
+    <div class="card goal-card" id="tabGoalCard"></div>
+    <div class="card streak-card" id="tabStreak"></div>
+    <button class="btn-primary" id="tabStart">ابدأ التلاوة</button>
+  </div>
+</section>
+
+<section id="tabSurahs" class="screen tab-screen">
+  <div class="tab-wrap">
+    <div class="tab-title">السور</div>
+    <input class="tab-search" id="surahSearch" placeholder="ابحث عن سورة" />
+    <div class="surah-list" id="surahList"></div>
+  </div>
+</section>
+
+<section id="tabActivity" class="screen tab-screen">
+  <div class="tab-wrap">
+    <div class="tab-title">نشاط</div>
+    <div id="goalsList"></div>
+    <button class="btn-primary" id="addGoalBtn">أضف هدفًا</button>
+    <div id="addGoalForm" class="card" hidden>
+      <div class="ag-row"><button class="ag-type on" data-type="review">مراجعة</button><button class="ag-type" data-type="memorize">حفظ</button></div>
+      <div class="ag-row"><label>من صفحة</label><input id="agFrom" type="number" min="1" max="604" value="1" /></div>
+      <div class="ag-row"><label>إلى صفحة</label><input id="agTo" type="number" min="1" max="604" value="1" /></div>
+      <div class="ag-row"><label>كل يوم</label><input id="agPerDay" type="number" min="1" max="20" value="1" /></div>
+      <button class="btn-primary" id="agSave">حفظ الهدف</button>
+    </div>
+  </div>
+</section>
+
+<section id="tabMenu" class="screen tab-screen">
+  <div class="tab-wrap">
+    <div class="tab-title">قائمة</div>
+    <div id="menuList"></div>
+  </div>
+</section>
+
+<nav class="tabbar" id="tabbar" hidden>
+  <button class="tab-item" data-tab="tabDashboard"><span class="tab-ico">▦</span><span>اللوحة</span></button>
+  <button class="tab-item" data-tab="tabSurahs"><span class="tab-ico">☰</span><span>السور</span></button>
+  <button class="tab-item" data-tab="tabActivity"><span class="tab-ico">◎</span><span>نشاط</span></button>
+  <button class="tab-item" data-tab="tabMenu"><span class="tab-ico">≡</span><span>قائمة</span></button>
+</nav>
+
 <!-- الشريط السفلي الوحيد -->
 <nav class="bottombar">
   <button class="bb-btn" id="hideBtn" title="إخفاء الآيات">👁</button>
@@ -108,10 +155,12 @@
   <button class="mic-fab" id="bigMic"><span></span></button>
 </nav>
 
+<div id="modeScrim" class="mode-scrim" hidden></div>
 <div id="modeMenu" class="modemenu" hidden>
-  <button class="mode-item" data-mode="test">اختبار</button>
-  <button class="mode-item" data-mode="recite">رتّل</button>
+  <button class="mode-item" data-mode="recite">تلاوة</button>
   <button class="mode-item" data-mode="listen">استمع</button>
+  <button class="mode-item" data-mode="test">اختبار</button>
+  <button class="mode-item" data-mode="context">تجربة</button>
 </div>
 
 <div id="pauseBar" class="pausebar" hidden>
