@@ -41,7 +41,7 @@
     </div>
   </div>
   <div class="micline" id="micline"></div>
-  <div class="livecount" id="liveCount" hidden></div>
+
   <div class="level"><div id="levelFill"></div></div>
 </section>
 
@@ -56,6 +56,11 @@
   <div id="resultList" class="list"></div>
   <div class="sec">التالي</div>
   <div class="card" style="text-align:center" id="nextPageCard">—</div>
+  <div class="rowbtns" style="flex-wrap:wrap;gap:8px">
+    <button id="repBtn" class="btn">الإبلاغ عن خطأ الذكاء الاصطناعي</button>
+    <button id="histBtn" class="btn">تاريخ الأخطاء الماضية</button>
+  </div>
+  <div id="histBox" class="card" hidden></div>
   <div class="rowbtns">
     <button id="againBtn" class="btn ghost">أعد الصفحة</button>
     <button id="nextPageBtn" class="btn">كمّل</button>
@@ -297,9 +302,7 @@
   <button class="wm-item bad" id="wmWrong">خطأ</button>
   <button class="wm-item" id="wmUser">استماع لقراءتي</button>
   <button class="wm-item" id="wmSheikh">استماع للشيخ</button>
-  <button class="wm-item" id="wmReport">الإبلاغ عن خطأ الذكاء الاصطناعي</button>
-  <button class="wm-item" id="wmHistory">تاريخ الأخطاء الماضية</button>
-  <div class="wm-hist" id="wmHist" hidden></div>
+
 </div>
 <div id="wordMenuBack" class="wm-back" hidden></div>
 
