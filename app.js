@@ -403,6 +403,26 @@ function showEduTip() {
   const t = $('eduTip'); if (t) t.hidden = false;
 }
 
+/** قايمة السور في تاب «السور» — ١١٤ سورة بأسمائها وأرقامها */
+function renderSurahTab() {
+  const el = $('surahListTab');
+  if (!el) return;
+  const ch = (state.quran && state.quran.chapters) || [];
+  const q = (($('surahSearch') || {}).value || '').trim();
+  const rows = ch.map((c, i) => ({ n: i + 1, name: c[1] })).filter((r) => !q || r.name.includes(q) || String(r.n) === q);
+  el.innerHTML = rows.length
+    ? rows.map((r) => `<div class="surah-row" data-surah="${r.n}"><span>${r.name}</span><span>${ar(r.n)}</span></div>`).join('')
+    : '<div class="goal-sub" style="padding:12px 4px">مفيش سورة بالاسم ده</div>';
+  [...el.querySelectorAll('.surah-row')].forEach((x) => {
+    x.onclick = () => {
+      const n = Number(x.dataset.surah);
+      const p = firstPageOfSurah(n) || state.surahPage[String(n)] || null;
+      if (p) { openPage(Number(p)); showScreen('session'); }
+      else setMic('مقدرتش ألاقي صفحة السورة دي');
+    };
+  });
+}
+
 function renderTabs() {
   // اللوحة
   const items = savedSessions();
@@ -487,15 +507,7 @@ function renderTabs() {
   }
   // السور
   try { renderJuzBar(); } catch (e) {}
-  const q = ($('surahSearch') || {}).value || '';
-  if ($('surahList')) {
-    const ch = (state.quran && state.quran.chapters) || [];
-    const rows = ch.map((c, i) => ({ n: i + 1, name: c[1] })).filter((r) => !q || r.name.includes(q) || String(r.n) === q);
-    $('surahList').innerHTML = rows.map((r) => `<div class="surah-row" data-surah="${r.n}"><span>${r.name}</span><span>${ar(r.n)}</span></div>`).join('');
-    [...$('surahList').querySelectorAll('.surah-row')].forEach((el) => {
-      el.onclick = () => { const p = firstPageOfSurah(Number(el.dataset.surah)); if (p) { openPage(p); showScreen('session'); } };
-    });
-  }
+  renderSurahTab();
   // التقدم
   if ($('progressCards')) {
     const ss = savedSessions();
@@ -2438,6 +2450,7 @@ function bind() {
   $('drSaved').onclick = () => { closeDrawer(); renderSaved(); };
   $('nextPageBtn').onclick = () => { if (state.page < 604) openPage(state.page + 1); };
   [...document.querySelectorAll('#tabbar .tab-item')].forEach((b) => { b.onclick = () => showTab(b.dataset.tab); });
+  if ($('surahSearch')) $('surahSearch').oninput = () => { try { renderSurahTab(); } catch (e) {} };
   if ($('tabStart')) $('tabStart').onclick = () => { openPage(state.page || 1); showScreen('session'); showEduTip(); };
   if ($('eduOk')) $('eduOk').onclick = () => { const t = $('eduTip'); if (t) t.hidden = true; localStorage.setItem('tasmee.eduShown', '1'); };
   [...document.querySelectorAll('.ag-freq')].forEach((b) => { b.onclick = () => { document.querySelectorAll('.ag-freq').forEach((x) => x.classList.remove('on')); b.classList.add('on'); }; });
