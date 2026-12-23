@@ -3,7 +3,7 @@ importScripts('vendor/ort/ort.min.js', 'ctc.js');
 
 const MODEL_CACHE = 'tasmee-model-v1';
 const LEGACY_CACHES = ['tasmee-model-v2'];
-const EXPECT = 131665468;
+const EXPECT = 131652544;
 const HF = 'https://huggingface.co/shahlarious/next-ayah-models/resolve/main/nvidia-fastconformer-ar/';
 const FILES = { model: HF + 'model.int8.onnx', tokens: HF + 'tokens.txt' };
 
@@ -22,7 +22,7 @@ async function fetchCached(url, label, part) {
     if (hit) {
       modelFromCache = true;
       const buf = await hit.arrayBuffer();
-      if (buf.byteLength !== EXPECT) {
+      if (buf.byteLength < EXPECT || buf.byteLength > Math.round(EXPECT * 1.01)) {
         say('log', { kind: 'model', msg: 'الملف التالف — ' + Math.round(buf.byteLength / 1048576) + ' ميجا بدل ' + Math.round(EXPECT / 1048576) + '، بنمسحه وننزّل تاني' });
         try { await cache.delete(hit.url || url, { ignoreVary: true }); } catch (e) {}
       } else {
