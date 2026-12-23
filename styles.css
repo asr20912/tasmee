@@ -464,7 +464,8 @@ body.ob-mode .topbar, body.ob-mode .bottombar, body.ob-mode .tabbar { display: n
 
 /* سطر «سمعت:» — تحت الصفحة، فوق الشريط السفلي مباشرة (الموضع بالبكسل من JS) */
 .dbgtext {
-  position: absolute; left: 8px; right: 8px; bottom: 96px;
+  position: absolute; left: 0; right: 0; bottom: 96px;
+  max-width: 560px; margin-inline: auto;
   z-index: 9; font-size: 11px; line-height: 1.5; color: var(--muted);
   background: rgba(0,0,0,.72); border: 1px solid var(--line); border-radius: 8px;
   padding: 3px 8px; pointer-events: none;
