@@ -14,7 +14,7 @@
 <meta name="theme-color" content="#0b1020" />
 <title>تسميع</title>
 <script>
-/* سجل الأعطال — مستقل عن باقي التطبيق: بيسجّل حتى لو حصل خطأ قبل تحميل app.js */
+/* سجل العمليات — مستقل عن التطبيق: بيسجّل كل عملية من أول لحظة، ويفضل بعد أي انهيار */
 (function () {
   var KEY = 'tasmee.techlog', MAX = 500;
   var T0 = (window.performance && performance.now) ? performance.now() : Date.now();
@@ -22,12 +22,12 @@
   function nowMs() { try { return Math.round(((window.performance && performance.now) ? performance.now() : Date.now()) - T0); } catch (e) { return 0; } }
   function read() { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { return []; } }
   function save(a) { try { localStorage.setItem(KEY, JSON.stringify(a.slice(-MAX))); } catch (e) {} }
-  function errs(a) { var n = 0; for (var i = 0; i < a.length; i++) if (a[i] && a[i].e) n++; return n; }
+  function errs(a) { return a.length; }
   function paint() {
     try {
       var n = errs(read());
       var b = document.getElementById('logBadge');
-      if (b) { b.hidden = !n; b.textContent = n > 9 ? '9+' : String(n); }
+      if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n); }
     } catch (e) {}
   }
   window.__log = function (kind, msg, extra, isErr) {
@@ -45,7 +45,7 @@
     return a.map(function (e) {
       var s = String(e.ms == null ? 0 : e.ms);
       while (s.length < 7) s = ' ' + s;
-      return s + 'ms  ' + e.k + ': ' + e.m + (e.x ? '  | ' + e.x : '');
+      return s + 'ms · ' + e.m + (e.x ? '  | ' + e.x : '');
     }).join('\n');
   };
   window.__logClear = function () { save([]); paint(); };
@@ -206,7 +206,7 @@
 
 <section id="techlog" class="screen">
   <div class="tab-wrap">
-    <div class="tab-title">سجل الأعطال</div>
+    <div class="tab-title">سجل العمليات</div>
     <div class="goal-sub" id="techCount"></div>
     <div class="rowbtns" style="margin:0 0 8px">
       <button id="techCopy" class="btn">نسخ السجل</button>
@@ -230,8 +230,8 @@
   <div id="surahList" class="list"></div>
   <div class="dr-sec">إعدادات</div>
   <button class="dr-item" id="drPlan">ورد الحفظ والمراجعة</button>
-  <button class="dr-item" id="drLog">سجل الأخطاء</button>
-  <button class="dr-item" id="drTech">سجل الأعطال (تقني)</button>
+  <button class="dr-item" id="drLog">سجل التلاوة</button>
+  <button class="dr-item" id="drTech">سجل العمليات</button>
   <button class="dr-item" id="drSaved">التسميعات المحفوظة</button>
   <button class="dr-item" id="drTheme">الوضع الليلي / النهاري</button>
   <button class="dr-item" id="drFont">حجم خط المصحف</button>
