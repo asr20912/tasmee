@@ -13,6 +13,54 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
 <meta name="theme-color" content="#0b1020" />
 <title>تسميع</title>
+<script>
+/* سجل الأعطال — مستقل عن باقي التطبيق: بيسجّل حتى لو حصل خطأ قبل تحميل app.js */
+(function () {
+  var KEY = 'tasmee.techlog';
+  function read() { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { return []; } }
+  function save(a) { try { localStorage.setItem(KEY, JSON.stringify(a.slice(-300))); } catch (e) {} }
+  function paint() {
+    try {
+      var n = read().length;
+      var b = document.getElementById('logBadge');
+      if (b) { b.hidden = !n; b.textContent = n > 9 ? '9+' : String(n); }
+    } catch (e) {}
+  }
+  window.__log = function (kind, msg, extra) {
+    try {
+      var a = read();
+      var now = new Date();
+      a.push({ t: now.toISOString().slice(11, 19), d: now.toISOString().slice(0, 10), k: String(kind), m: String(msg == null ? '' : msg).slice(0, 500), x: extra ? String(extra).slice(0, 300) : '' });
+      save(a); paint();
+    } catch (e) {}
+  };
+  window.__logRead = read;
+  window.__logClear = function () { save([]); paint(); };
+  window.addEventListener('error', function (e) {
+    var w = (e.filename || '').split('/').pop();
+    window.__log('js', (e.message || 'error') + (w ? ' @ ' + w + ':' + e.lineno : ''), e.error && e.error.stack ? e.error.stack.slice(0, 200) : '');
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    var r = e.reason;
+    window.__log('promise', (r && (r.message || r)) || 'unknown', r && r.stack ? r.stack.slice(0, 200) : '');
+  });
+  var of = window.fetch;
+  if (of) {
+    window.fetch = function () {
+      var u = arguments[0] && (arguments[0].url || arguments[0]);
+      return of.apply(this, arguments).then(function (res) {
+        try { if (!res.ok && res.status !== 206 && res.status !== 0) window.__log('fetch', res.status + ' ' + String(u).slice(0, 140), ''); } catch (e) {}
+        return res;
+      }, function (err) {
+        window.__log('fetch', 'فشل شبكة: ' + String(u).slice(0, 140), err && err.message);
+        throw err;
+      });
+    };
+  }
+  try { document.fonts.addEventListener('loadingerror', function (e) { window.__log('font', 'فشل تحميل خط: ' + (e.fontface && e.fontface.family), ''); }); } catch (e) {}
+  window.addEventListener('DOMContentLoaded', paint);
+})();
+</script>
 <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -26,7 +74,7 @@
     <div class="pb-meta" id="pbMeta">صفحة ١</div>
   </div>
   <button class="tb-btn" id="tbMark" title="علامة مرجع">🔖</button>
-  <button class="tb-btn" id="tbSet" title="الإعدادات">⚙</button>
+  <button class="tb-btn" id="tbSet" title="الإعدادات">⚙<span class="logbadge" id="logBadge" hidden>0</span></button>
 </header>
 
 <!-- ===== الرئيسية ===== -->
@@ -123,6 +171,19 @@
   </div>
 </section>
 
+
+<section id="techlog" class="screen">
+  <div class="tab-wrap">
+    <div class="tab-title">سجل الأعطال</div>
+    <div class="goal-sub" id="techCount"></div>
+    <div id="techList" class="techlist"></div>
+    <div class="rowbtns">
+      <button id="techCopy" class="btn">نسخ السجل</button>
+      <button id="techClear" class="btn danger">مسح السجل</button>
+    </div>
+  </div>
+</section>
+
 <!-- ===== القايمة الجانبية ===== -->
 <div id="drawerBack" class="drawer-back" hidden></div>
 <aside id="drawer" class="drawer" hidden>
@@ -136,6 +197,7 @@
   <div class="dr-sec">إعدادات</div>
   <button class="dr-item" id="drPlan">ورد الحفظ والمراجعة</button>
   <button class="dr-item" id="drLog">سجل الأخطاء</button>
+  <button class="dr-item" id="drTech">سجل الأعطال (تقني)</button>
   <button class="dr-item" id="drSaved">التسميعات المحفوظة</button>
   <button class="dr-item" id="drTheme">الوضع الليلي / النهاري</button>
   <button class="dr-item" id="drFont">حجم خط المصحف</button>
