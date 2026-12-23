@@ -3,7 +3,7 @@
    - كاش الموديل tasmee-model-v1 ثابت ومبيتمسحش أبدًا
    - كل المسارات نسبية لـ self.registration.scope (يشتغل على الجذر وعلى /tasmee/) */
 const SCOPE = self.registration.scope;
-const VERSION = '2026-12-23.2232';
+const VERSION = '2026-12-23.2233';
 const APP_CACHE = 'tasmee-app-' + VERSION;
 const MODEL_CACHE = 'tasmee-model-v1';
 const FONT_CACHE = 'tasmee-mushaf-v1';  // حزمة المصحف (خطوط + بيانات): بتفضل مع التحديثات
@@ -95,7 +95,9 @@ self.addEventListener('fetch', (e) => {
 
   e.respondWith((async () => {
     const cache = await caches.open(APP_CACHE);
-    const hit = await cache.match(req);
+    let hit = await cache.match(req);
+    if (!hit) hit = await cache.match(req, { ignoreSearch: true });   // نفس الملف ببارامتر مختلف (madani/index.html?p=293)
+    if (!hit) { try { const mc = await caches.open(FONT_CACHE); hit = await mc.match(req, { ignoreSearch: true }); } catch (e) {} }
     if (hit) return hit;
     try {
       const res = await fetch(req);
