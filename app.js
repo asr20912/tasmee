@@ -1068,6 +1068,8 @@ async function cachedFetch(url, onProgress, asText = false) {
 
 function modelBar(msg, pct) {
   const t = $('modelText'), f = $('modelFill');
+  const bar = $('modelBar');
+  if (bar && bar.hidden) bar.hidden = false;
   if (t) t.textContent = msg;
   if (f) f.style.width = Math.round(pct * 100) + '%';
   state.modelPct = Math.round(pct * 100); state.modelMsg = msg;
@@ -1139,6 +1141,7 @@ function attachWorker(w) {
     if (m.type === 'ready') {
       workerReady = true; state.ready = true; tmark('model');
       $('modelBar').classList.add('done');
+      setTimeout(() => { const mb = $('modelBar'); if (mb) mb.hidden = true; }, 2500);
       const st = $('bootModelState');
       if (st) st.textContent = 'الموديل جاهز';
       paintBoot();
