@@ -130,6 +130,17 @@
 <!-- شاشة الإقلاع (أول تشغيل) -->
 <section id="onboarding" class="screen">
   <div class="ob-wrap">
+    <div class="ob-step" data-step="0" hidden>
+      <div class="ob-title">ما هي أهدافك الرئيسية من استخدام ترتيل؟</div>
+      <div class="ob-sub">اختار اللي يناسبك</div>
+      <div class="ob-opts" id="obIntent">
+        <button data-v="memorize">حفظ جديد</button>
+        <button data-v="review">مراجعة</button>
+        <button data-v="daily">قراءة يومية</button>
+        <button data-v="tajweed">تعلم التجويد</button>
+      </div>
+      <button class="btn-primary" id="obIntentNext">متابعة</button>
+    </div>
     <div class="ob-step" data-step="1">
       <div class="ob-title">السلام عليكم</div>
       <div class="ob-sub">ما مقدار القرآن الذي حفظته؟</div>
@@ -184,6 +195,7 @@
   <div class="tab-wrap">
     <div class="tab-title">السور</div>
     <input class="tab-search" id="surahSearch" placeholder="ابحث عن سورة" />
+    <div class="juzbar" id="juzBar"></div>
     <div class="surah-list" id="surahList"></div>
   </div>
 </section>
@@ -265,6 +277,9 @@
   <button class="wm-item bad" id="wmWrong">خطأ</button>
   <button class="wm-item" id="wmUser">استماع لقراءتي</button>
   <button class="wm-item" id="wmSheikh">استماع للشيخ</button>
+  <button class="wm-item" id="wmReport">الإبلاغ عن خطأ الذكاء الاصطناعي</button>
+  <button class="wm-item" id="wmHistory">تاريخ الأخطاء الماضية</button>
+  <div class="wm-hist" id="wmHist" hidden></div>
 </div>
 <div id="wordMenuBack" class="wm-back" hidden></div>
 
