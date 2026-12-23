@@ -61,7 +61,7 @@ async function fetchCached(url, label, part, expect) {
   } catch (e) { total = 0; }
 
   let out;
-  if (total > 0) {
+  if (total > 1048576) {   // الملفات الكبيرة بس تتقسّم — الصغيرة (جدول الرموز) تنزّل مرة واحدة
     out = new Uint8Array(total);
     const n = Math.ceil(total / CHUNK);
     const chunkKey = (i) => url + '?tasmee_part=' + i;
