@@ -71,6 +71,37 @@ async function loadData() {
   buildIndex();
 }
 
+let beepCtx = null;
+function beep(kind) {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    beepCtx = beepCtx || new AC();
+    if (beepCtx.state === 'suspended') beepCtx.resume();
+    const cfg = ({ start: [640, 0.10], stop: [420, 0.14], error: [220, 0.18], ok: [780, 0.08] })[kind] || [520, 0.08];
+    const osc = beepCtx.createOscillator();
+    const g = beepCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = cfg[0];
+    const t = beepCtx.currentTime;
+    g.gain.setValueAtTime(0.05, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + cfg[1]);
+    osc.connect(g); g.connect(beepCtx.destination);
+    osc.start(t); osc.stop(t + cfg[1] + 0.02);
+  } catch (e) {}
+}
+
+function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
+
+function toggleTheme() {
+  const el = document.documentElement;
+  const next = el.dataset.theme === 'night' ? 'day' : 'night';
+  el.dataset.theme = next;
+  localStorage.setItem('tasmee.theme', next);
+  try { const w = $('mushaf').contentWindow; if (w && w.setDark) w.setDark(next === 'night'); } catch (e) {}
+  try { const w2 = $('mushaf2').contentWindow; if (w2 && w2.setDark) w2.setDark(next === 'night'); } catch (e) {}
+}
+
 function pageLines(n) { return (state.mushaf[String(n)] || {}).lines || []; }
 
 /** كلمات الصفحة بالترتيب مع فصل رقم الآية */
@@ -1160,8 +1191,7 @@ function paintMarks() {
   if (!win || !win.applyMarks) return;
   const marks = [];
   const words = pageWords(state.page);
-  const onResult = (document.querySelector('.screen.active') || {}).id === 'result';
-  const res = onResult ? state.results[state.page] : null;
+  const res = state.results[state.page] || null;
   const live = state.liveWords || 0;
   for (let i = 0; i < words.length; i++) {
     const cur = live > 0 && i === live - 1;
@@ -1744,6 +1774,13 @@ function renderResultList(res) {
   $('revCount').textContent = ar(res.review);
   const box = $('resultList');
   box.innerHTML = '';
+  fillResultRows(res);
+  paintResultBar(res);
+}
+
+function fillResultRows(res) {
+  const box = $('resultList');
+  if (!box || !res) return;
   const items = res.words.map((w, i) => ({ ...w, i })).filter((w) => w.status !== 'ok');
   box.innerHTML = items.length
     ? items.map((w) => {
@@ -1764,7 +1801,6 @@ function renderResultList(res) {
       recompute(r); paintMarks(); renderResultList(r); showSummary(r);
     };
   });
-  paintResultBar(res);
 }
 
 function showSummary(res) {
@@ -2100,17 +2136,9 @@ function endSession() {
   $('scoreVal').textContent = ar(mastery) + '٪';
   $('errCount').textContent = ar(bad);
   $('revCount').textContent = ar(review);
-  const box = $('resultList');
-  box.innerHTML = '';
-  if (!items.length) box.innerHTML = '<div class="card" style="text-align:center">مفيش أخطاء. تمام!</div>';
-  for (const it of items) {
-    const isReview = it.status === 'review';
-    const d = document.createElement('div');
-    d.className = 'errrow';
-    d.innerHTML = `<div><div class="eword">${it.text}</div><div class="emeta">صفحة ${ar(state.page)}</div></div>
-      <div class="tag ${isReview ? 'm' : 'b'}">${isReview ? 'للمراجعة' : 'غلط'}</div>`;
-    box.appendChild(d);
-  }
+  const cur = state.results[state.page];
+  if (cur) fillResultRows(cur);
+  else if ($('resultList')) $('resultList').innerHTML = '<div class="card" style="text-align:center">مفيش أخطاء. تمام!</div>';
   const next = state.page + 1;
   $('nextPageCard').textContent = next <= 604 ? `الصفحة الجاية: ${ar(next)}` : 'خلصت المصحف';
   for (const u of state.urls) URL.revokeObjectURL(u);
@@ -2295,7 +2323,7 @@ function bind() {
 setTimeout(hideSplash, 1200);
 window.addEventListener('load', () => setTimeout(hideSplash, 600));
 
-window.__tasmee = { state, hideSplash, startListening, renderListen, listenSessions, showTab, renderTabs, goalsData, obShow, setMode, candidatePages, workerAlignPages, workerTranscribe, openPage, renderPage, showSummary, openPop, endSession, showScreen, locatePage, pageWords, paintLive, check, paintMarks, locateTick, alignTick, startRec, stopRec, workerAlign, openWordMenu, wordIndexByLoc, closeWordMenu };
+window.__tasmee = { state, hideSplash, renderResultList, fillResultRows, startListening, renderListen, listenSessions, showTab, renderTabs, goalsData, obShow, setMode, candidatePages, workerAlignPages, workerTranscribe, openPage, renderPage, showSummary, openPop, endSession, showScreen, locatePage, pageWords, paintLive, check, paintMarks, locateTick, alignTick, startRec, stopRec, workerAlign, openWordMenu, wordIndexByLoc, closeWordMenu };
 window.__tasmee.testUrl = async (url, page) => {
   if (page) openPage(page);
   const blob = await (await fetch(url)).blob();
