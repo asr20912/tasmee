@@ -69,9 +69,22 @@ async function fetchCached(url, label, part) {
       }
       if (bytes && bytes.length) had += bytes.length;
       else {
-        const res = await fetch(url, { headers: { Range: 'bytes=' + from + '-' + to } });
-        if (res.status !== 206 && res.status !== 200) throw new Error('فشل تنزيل ' + label + ': HTTP ' + res.status);
-        bytes = new Uint8Array(await res.arrayBuffer());
+        let lastErr = null;
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          try {
+            const res = await fetch(url, { headers: { Range: 'bytes=' + from + '-' + to } });
+            if (res.status !== 206 && res.status !== 200) throw new Error('HTTP ' + res.status);
+            bytes = new Uint8Array(await res.arrayBuffer());
+            if (!bytes.length) throw new Error('جزء فاضي');
+            lastErr = null;
+            break;
+          } catch (e) {
+            lastErr = e;
+            say('log', { kind: 'model', msg: 'فشل تنزيل الجزء ' + (i + 1) + '/' + n + ' (محاولة ' + attempt + '/٣): ' + (e && e.message || e) });
+            if (attempt < 3) await new Promise((r) => setTimeout(r, attempt * 1500));
+          }
+        }
+        if (lastErr) { say('error', { message: 'التنزيل وقف عند ' + Math.round(from / 1048576) + ' ميجا — ' + (lastErr.message || lastErr) }); throw lastErr; }
         if (cache) { try { await cache.put(chunkKey(i), new Response(bytes.slice(0), { headers: { 'Content-Type': 'application/octet-stream' } })); } catch (e) {} }
       }
       out.set(bytes.subarray(0, Math.min(bytes.length, total - from)), from);
