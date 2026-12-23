@@ -444,3 +444,20 @@ body.ob-mode .topbar, body.ob-mode .bottombar, body.ob-mode .tabbar { display: n
   width: 26px; height: 2px; background: currentColor;
   transform: translate(-50%, -50%) rotate(-45deg); border-radius: 2px;
 }
+
+/* ===== تحصين النصوص في القوايم الصغيرة والشرائح ===== */
+.modemenu, .pausebar, .wordmenu, .resultbar, .dr-item, .surah-row { direction: rtl; }
+.mode-item, .pb-btn, .wm-item, .tag, .erw span, .dr-item, .ag-del, .ag-back, .pl-btn, .bb-btn {
+  white-space: nowrap;
+  min-width: fit-content;
+  overflow: visible;
+  text-overflow: clip;
+  flex: 0 0 auto;
+}
+.modemenu { width: fit-content; min-width: 0; }
+.mode-item { width: 100%; text-align: right; padding: 10px 20px; }
+.pausebar { width: fit-content; min-width: 0; }
+.wm-item { text-align: right; }
+.wordmenu { min-width: 0; max-width: calc(100vw - 16px); }
+.wm-meta { white-space: normal; word-break: break-word; }
+.tag { padding: 6px 12px; }
