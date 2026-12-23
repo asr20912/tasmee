@@ -183,15 +183,20 @@ function locatePage(text) {
   const scored = cands.map(([p, v]) => {
     const ref = pageWords(p).map((x) => x.text).join(' ');
     const r = compare(ref, q.join(' '));
-    const exact = r.words.filter((x) => x.status === 'ok' || x.status === 'harakat').length;
+    // درجة ناعمة: القريبة = ١، المتوسطة = ٠.٥ — أحسن من العد الحرفي للجُمل القصيرة
+    let exact = 0;
+    for (const x of r.words) {
+      if (x.status === 'ok' || x.status === 'harakat' || x.status === 'close') exact += 1;
+      else if (x.status === 'unsure') exact += 0.5;
+    }
     return { page: p, votes: v, exact };
   });
   scored.sort((a, b) => b.exact - a.exact || b.votes - a.votes);
   const best = scored[0], second = scored[1] || { exact: 0 };
-  const need = Math.max(3, Math.ceil(q.length * 0.55));
+  const need = Math.max(2, Math.ceil(q.length * 0.45));
   const tieBreak = best.exact === second.exact && best.votes >= Math.max(4, second.votes * 1.6);
   const margin = best.exact > second.exact
-    ? (q.length < 10 ? true : (best.exact >= second.exact + 2 || best.exact >= Math.ceil(second.exact * 1.35)))
+    ? (q.length < 10 ? best.exact >= second.exact + 0.5 : (best.exact >= second.exact + 1.5 || best.exact >= second.exact * 1.3))
     : tieBreak;
   const out = { page: null, best: best.page, score: best.exact, need: need, second: second.exact, words: q.length };
   if (best.exact >= need && margin) { out.page = best.page; out.kind = 'align'; }
@@ -1128,9 +1133,12 @@ function resultFromAlign(al, words) {
     if (a.rs >= 0 && a.re >= 0 && heard) {
       const lvl = localStorage.getItem('tasmee.strictness') || 'normal';
       const thr = lvl === 'tolerant' ? 0.7 : lvl === 'strict' ? 0.9 : 0.8;
-      if (levRatio(exp, heard) >= thr) status = 'ok';
+      const sm = levRatio(exp, heard);
+      if (sm >= thr) status = 'ok';
       // فرق التشكيل لوحده مش خطأ ومش بيتلوّن
       else if (wordsLetters(exp) === wordsLetters(heard)) status = 'ok';
+      // متوسط: مش متأكدين إنها غلطة → نسيبها من غير لون بدل ما نلوّنها أحمر
+      else if (sm >= 0.62) status = 'review';
       else status = 'wrong';
       if (status === 'wrong' && !state.errBeeped) { state.errBeeped = true; beep('error'); buzz(60); }
     }
