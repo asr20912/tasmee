@@ -436,3 +436,11 @@ body.ob-mode .topbar, body.ob-mode .bottombar, body.ob-mode .tabbar { display: n
 #session { padding-bottom: calc(80px * var(--su)); }
 #session .micline { bottom: calc(80px * var(--su) + 2px); }
 #session .level { bottom: calc(80px * var(--su)); }
+
+.bb-btn { position: relative; }
+.bb-btn.off { opacity: .55; }
+.bb-btn.off::after {
+  content: ''; position: absolute; left: 50%; top: 50%;
+  width: 26px; height: 2px; background: currentColor;
+  transform: translate(-50%, -50%) rotate(-45deg); border-radius: 2px;
+}
