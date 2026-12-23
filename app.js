@@ -925,7 +925,7 @@ function attachWorker(w) {
       modelBar(label, (m.pct || 0));
       return;
     }
-    if (m.type === 'ready') { state.modelInfo = { ms: m.modelMs, bytes: m.modelBytes, fromCache: m.fromCache }; return; }
+    if (m.type === 'ready') { state.modelInfo = { ms: m.modelMs, bytes: m.modelBytes, fromCache: m.fromCache }; }
     if (m.type === 'quota') { setMic('مساحة التخزين مش كفاية — مسحنا كاش قديم'); return; }
     if (m.type === 'ready') {
       workerReady = true; state.ready = true;
