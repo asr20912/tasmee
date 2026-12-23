@@ -1446,6 +1446,19 @@ async function initModel() {
     try {
       if (navigator.storage && navigator.storage.persist) state.persisted = await navigator.storage.persist();
     } catch (e) {}
+    try {
+      const est = await navigator.storage.estimate();
+      const free = Math.max(0, (est.quota || 0) - (est.usage || 0));
+      state.freeBytes = free;
+      if (window.__log) window.__log('model', 'storage(quota=' + Math.round((est.quota || 0) / 1048576) + 'MB, used=' + Math.round((est.usage || 0) / 1048576) + 'MB, free=' + Math.round(free / 1048576) + 'MB)');
+      if (free < 200 * 1048576) {
+        const st0 = $('bootModelState');
+        if (st0) st0.textContent = 'محتاج ٢٠٠ ميجا مساحة — المتبقي ' + Math.round(free / 1048576) + ' ميجا';
+        setMic('محتاج ٢٠٠ ميجا مساحة لتزيل الموديل — المتبقي ' + Math.round(free / 1048576) + ' ميجا');
+        if (window.__log) window.__log('model', 'fail(downloadModel) → مساحة غير كافية (' + Math.round(free / 1048576) + 'MB)', '', true);
+        return;
+      }
+    } catch (e) {}
     const p = await modelCacheProbe();
     if (window.__log) window.__log('model', 'probeModelCache() → ' + p.state + ' (' + Math.round(p.bytes / 1048576) + 'MB, ' + p.cache + ')');
     if (p.state === 'ok') {
@@ -2929,6 +2942,18 @@ function bind() {
   if ($('listenStart')) $('listenStart').onclick = () => { startListening(); };
   $('drLog').onclick = () => { closeDrawer(); showScreen('log'); };
   if ($('drTech')) $('drTech').onclick = () => { closeDrawer(); showScreen('techlog'); };
+  if ($('drRepair')) $('drRepair').onclick = async () => {
+    closeDrawer();
+    if (window.__log) window.__log('ui', 'repairCache() → start');
+    try {
+      const names = await caches.keys();
+      for (const n of names) { if (n.indexOf('tasmee-') === 0) await caches.delete(n); }
+      const regs = await navigator.serviceWorker.getRegistrations();
+      for (const r of regs) await r.unregister();
+      setMic('اتصلح الكاش — بيعيد التحميل');
+    } catch (e) { setMic('مقدرتش أصلح الكاش'); }
+    setTimeout(() => location.reload(), 600);
+  };
   if ($('techCopy')) $('techCopy').onclick = async () => {
     const txt = window.__logText ? window.__logText() : '';
     let ok = false;
