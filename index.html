@@ -100,6 +100,46 @@
   <div class="dr-note">كل حاجة بتشتغل جوه المتصفح. صوتك مبيطلعش من جهازك.</div>
 </aside>
 
+<!-- شاشة الإقلاع (أول تشغيل) -->
+<section id="onboarding" class="screen">
+  <div class="ob-wrap">
+    <div class="ob-step" data-step="1">
+      <div class="ob-title">السلام عليكم</div>
+      <div class="ob-sub">ما مقدار القرآن الذي حفظته؟</div>
+      <div class="ob-opts" id="obJuz">
+        <button data-v="0">لم أحفظ شيئًا بعد</button>
+        <button data-v="5">أقل من ٥ أجزاء</button>
+        <button data-v="15">٥ – ١٥ جزء</button>
+        <button data-v="30">أكثر من ١٥ جزء</button>
+        <button data-v="60">حفظت القرآن كاملًا</button>
+      </div>
+    </div>
+    <div class="ob-step" data-step="2" hidden>
+      <div class="ob-title">هل تقوم حاليا بحفظ القرآن؟</div>
+      <div class="ob-sub">حدد نيتك</div>
+      <div class="ob-opts" id="obActive">
+        <button data-v="1">نعم، أحفظ الآن</button>
+        <button data-v="0">لا، براجع اللي حفظته</button>
+      </div>
+    </div>
+    <div class="ob-step" data-step="3" hidden>
+      <div class="ob-title">كم عدد الصفحات التي تستهدف حفظها؟</div>
+      <div class="ob-sub">تقدر تغيّرها بعدين من الأهداف</div>
+      <div class="ob-opts" id="obPages">
+        <button data-v="1">صفحة في اليوم</button>
+        <button data-v="2">صفحتان</button>
+        <button data-v="3">٣ صفحات</button>
+        <button data-v="5">٥ صفحات</button>
+      </div>
+    </div>
+    <div class="ob-step" data-step="4" hidden>
+      <div class="ob-title">بسم الله،</div>
+      <div class="ob-sub">ابدأ ببسم الله، وافتح باب الأجر بخطوة صادقة واحدة.</div>
+      <button class="btn-primary" id="obDone">ابدأ رحلتك</button>
+    </div>
+  </div>
+</section>
+
 <!-- شاشات التابات الأربعة -->
 <section id="tabDashboard" class="screen tab-screen">
   <div class="tab-wrap">
