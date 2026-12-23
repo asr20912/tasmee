@@ -1806,6 +1806,37 @@ function paintLiveText() {
   el.innerHTML = ws.map((w, i) => '<span class="w' + (i === ws.length - 1 ? ' last' : '') + '">' + w + '</span>').join(' ');
 }
 
+/** وقف التسجيل من غير تحليل — لما المستخدم يخرج من القارئ */
+function abortRec() {
+  if (!state.rec) return;
+  state.liveStopped = true;
+  workerGen++;
+  if (worker) worker.postMessage({ type: 'cancel' });
+  for (const [id, p] of pending) { p.resolve({ text: '', stale: true }); pending.delete(id); }
+  const { rec, stream } = state.rec;
+  clearTimeout(state.timer);
+  clearInterval(state.liveTimer);
+  clearInterval(state.locateTimer);
+  state.locateTimer = null;
+  rec.onstop = () => { stream.getTracks().forEach((t) => t.stop()); state.chunks = []; };
+  try { state.rec.sp.disconnect(); } catch { /* ignore */ }
+  state.rec = null;
+  state.chunks = [];
+  $('levelFill').style.width = '0%';
+  $('bigMic').classList.remove('rec');
+  $('bigMic').classList.remove('paused');
+  if ($('pauseBar')) $('pauseBar').hidden = true;
+  state.paused = false;
+  try { rec.stop(); } catch (e) {}
+}
+
+/** سهم الرجوع في شريط القارئ: يوقف التسجيل بهدوء ويرجع للتابات */
+function navBackToTabs() {
+  try { if (state.rec) abortRec(); } catch (e) {}
+  setMic('');
+  try { showTab('tabDashboard'); } catch (e) {}
+}
+
 function stopRec() {
   if (!state.rec) return;
   state.liveStopped = true;
@@ -2453,6 +2484,7 @@ function bind() {
   $('drSaved').onclick = () => { closeDrawer(); renderSaved(); };
   $('nextPageBtn').onclick = () => { if (state.page < 604) openPage(state.page + 1); };
   [...document.querySelectorAll('#tabbar .tab-item')].forEach((b) => { b.onclick = () => showTab(b.dataset.tab); });
+  if ($('tbBack')) $('tbBack').onclick = navBackToTabs;
   if ($('surahSearch')) $('surahSearch').oninput = () => { try { renderSurahTab(); } catch (e) {} };
   if ($('tabStart')) $('tabStart').onclick = () => { openPage(state.page || 1); showScreen('session'); showEduTip(); };
   if ($('eduOk')) $('eduOk').onclick = () => { const t = $('eduTip'); if (t) t.hidden = true; localStorage.setItem('tasmee.eduShown', '1'); };
@@ -2587,7 +2619,7 @@ if (updBtn) updBtn.onclick = applyUpdate;
 setTimeout(hideSplash, 1200);
 window.addEventListener('load', () => setTimeout(hideSplash, 600));
 
-window.__tasmee = { state, paintLiveText, placeDbg, cleanHyp, hideSplash, renderResultList, fillResultRows, startListening, renderListen, listenSessions, showTab, renderTabs, goalsData, obShow, setMode, candidatePages, workerAlignPages, workerTranscribe, openPage, renderPage, showSummary, openPop, endSession, showScreen, locatePage, pageWords, paintLive, check, paintMarks, locateTick, alignTick, startRec, stopRec, workerAlign, openWordMenu, wordIndexByLoc, closeWordMenu };
+window.__tasmee = { state, navBackToTabs, abortRec, paintLiveText, placeDbg, cleanHyp, hideSplash, renderResultList, fillResultRows, startListening, renderListen, listenSessions, showTab, renderTabs, goalsData, obShow, setMode, candidatePages, workerAlignPages, workerTranscribe, openPage, renderPage, showSummary, openPop, endSession, showScreen, locatePage, pageWords, paintLive, check, paintMarks, locateTick, alignTick, startRec, stopRec, workerAlign, openWordMenu, wordIndexByLoc, closeWordMenu };
 window.__tasmee.testUrl = async (url, page) => {
   if (page) openPage(page);
   const blob = await (await fetch(url)).blob();
