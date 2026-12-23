@@ -55,7 +55,7 @@ body { display: flex; flex-direction: column; max-width: 560px; margin: 0 auto; 
 .tb-title { flex: 1; text-align: center; min-width: 0; }
 .tb-btn { background: none; border: 0; color: var(--ink); font-size: 18px; line-height: 1; padding: 8px; border-radius: 10px; opacity: .9; }
 .tb-back { display: flex; align-items: center; justify-content: center; }
-.tb-back svg { display: block; }
+.tb-back svg { display: block; width: 18px; height: 18px; }
 .tb-btn:active { background: var(--panel2); }
 .tb-btn.on { opacity: 1; }
 .pb-surah { font-size: 14px; font-weight: 700; color: var(--accent); }
