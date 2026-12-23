@@ -78,12 +78,11 @@
       });
     };
   }
-  try { document.fonts.addEventListener('loadingerror', function (e) { window.__log('font', 'فشل تحميل خط: ' + (e.fontface && e.fontface.family), '', true); }); } catch (e) {}
   window.addEventListener('DOMContentLoaded', function () { window.__log('boot', 'فتح التطبيق'); paint(); });
   window.addEventListener('beforeunload', function () { window.__log('boot', 'قفل الصفحة'); });
 })();
 </script>
-<link rel="stylesheet" href="styles.css?v=2026-12-23.2356" />
+<link rel="stylesheet" href="styles.css?v=2026-12-24.0004" />
 </head>
 <body>
 
@@ -438,7 +437,7 @@
 
 <audio id="reciterAudio" preload="none"></audio>
 <script src="vendor/ort/ort.min.js"></script>
-<script type="module" src="app.js?v=2026-12-23.2356"></script>
+<script type="module" src="app.js?v=2026-12-24.0004"></script>
 
 </body>
 </html>
