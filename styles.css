@@ -66,9 +66,9 @@ body { display: flex; flex-direction: column; max-width: 560px; margin: 0 auto; 
 .screen.active { display: flex; flex-direction: column; }
 #home.active { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
 #home .hero { margin: 4px 0 6px; padding: 8px 12px; display: flex; align-items: center; gap: 10px; }
-#home .hero .lbl { font-size: 11px; margin: 0; }
-#home .hero .big { font-size: 14px; margin: 0; flex: 1; }
-#home .hero .go { margin: 0; padding: 7px 14px; font-size: 12px; white-space: nowrap; }
+#home .hero .lbl { display: none; }
+#home .hero .big { font-size: 14px; font-weight: 700; margin: 0; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#home .hero .go { margin: 0; padding: 7px 14px; font-size: 12px; white-space: nowrap; flex: 0 0 auto; }
 #home #stage { flex: 1; min-height: 0; }
 #result.active, #log.active { overflow-y: auto; padding-bottom: 12px; display: block; }
 
