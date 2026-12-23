@@ -1381,6 +1381,11 @@ function openWordMenu(loc, x, y, h) {
   wmLoc = loc; wmIdx = idx;
   const el = $('wordMenu');
   $('wmHead').textContent = res.words[idx].text || 'الكلمة';
+  const w = res.words[idx];
+  const heardTxt = (w.heard || '').trim();
+  if ($('wmMeta')) {
+    $('wmMeta').innerHTML = `متوقع: ${w.text || '—'}` + (heardTxt ? `<br>ما تم تلاوته: ${heardTxt}` : '');
+  }
   el.hidden = false;
   $('wordMenuBack').hidden = false;
   placeWordMenu();
@@ -1714,7 +1719,15 @@ function bind() {
     const arr = goalsData(); arr.push({ type, from, to, perDay, at: new Date().toISOString() }); saveGoals(arr);
     $('addGoalForm').hidden = true; renderTabs();
   };
-  $('stage').addEventListener('scroll', () => { if (!state.programScroll) state.userScrollAt = Date.now(); }, { passive: true });
+  $('stage').addEventListener('scroll', () => {
+    if (!state.programScroll) state.userScrollAt = Date.now();
+    if (wmLoc) {
+      const r = wordScreenRect(wmLoc);
+      const st = $('stage').getBoundingClientRect();
+      if (!r || r.bottom < st.top || r.top > st.bottom) closeWordMenu();
+      else placeWordMenu();
+    }
+  }, { passive: true });
   $('wordMenuBack').onclick = () => closeWordMenu();
   window.addEventListener('scroll', placeWordMenu, true);
   window.addEventListener('resize', placeWordMenu);
