@@ -55,11 +55,45 @@ const reciterUrl = (s, a) => `https://everyayah.com/data/${RECITER}/${pad3(s)}${
 const ar = (n) => String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
 
 /* ---------------- بيانات ---------------- */
+async function loadJsonRetry(path, tries = 3) {
+  for (let i = 1; i <= tries; i++) {
+    try {
+      const r = await fetch(path, { cache: 'reload' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json();
+      if (window.__log) window.__log('data', 'loadJson(' + path + ', try=' + i + ') → ok');
+      return j;
+    } catch (e) {
+      if (window.__log) window.__log('data', 'fail(loadJson, ' + path + ', try=' + i + ') → ' + ((e && e.message) || e), '', true);
+      try {
+        const c = await caches.match(path);
+        if (c) { const j = await c.json(); if (window.__log) window.__log('data', 'loadJson(' + path + ') → من الكاش'); return j; }
+      } catch (e2) {}
+      await new Promise((r) => setTimeout(r, 400 * i));
+    }
+  }
+  return null;
+}
+
+function showDataError(which) {
+  try {
+    const box = document.getElementById('dataErr');
+    if (box) {
+      box.hidden = false;
+      const d = document.getElementById('dataErrWhy');
+      if (d) d.textContent = 'الملف اللي مش محمّل: ' + which;
+    }
+  } catch (e) {}
+}
+
 async function loadData() {
-  const [q, m] = await Promise.all([
-    fetch('quran.json').then((r) => r.json()),
-    fetch('mushaf_full.json').then((r) => r.json()),
-  ]);
+  const q = await loadJsonRetry('quran.json');
+  const m = await loadJsonRetry('mushaf_full.json');
+  if (!q || !m) {
+    if (window.__log) window.__log('data', 'fail(loadData) → quran=' + !!q + ' mushaf=' + !!m, '', true);
+    showDataError(!q ? 'quran.json' : 'mushaf_full.json');
+    return false;
+  }
   state.quran = q;
   state.mushaf = m;
   try { state.bands = await fetch('surah_bands.json').then((r) => r.json()); } catch (e) { state.bands = {}; }
@@ -73,6 +107,7 @@ async function loadData() {
     }
   }
   buildIndex();
+  return true;
 }
 
 let beepCtx = null;
@@ -106,10 +141,12 @@ function toggleTheme() {
   try { const w2 = $('mushaf2').contentWindow; if (w2 && w2.setDark) w2.setDark(next === 'night'); } catch (e) {}
 }
 
-function pageLines(n) { return (state.mushaf[String(n)] || {}).lines || []; }
+function pageLines(n) {
+  if (!state.mushaf || !state.mushaf[String(n)]) { if (window.__log) window.__log('page', 'fail(pageLines, page=' + n + ') → null', '', true); return []; } return (state.mushaf[String(n)] || {}).lines || []; }
 
 /** كلمات الصفحة بالترتيب مع فصل رقم الآية */
 function pageWords(n) {
+  if (!state.mushaf || !state.mushaf[String(n)]) { if (window.__log) window.__log('page', 'fail(pageWords, page=' + n + ') → null', '', true); return []; }
   const out = [];
   for (const line of pageLines(n)) {
     if (line.t !== 'x') continue;
@@ -215,28 +252,44 @@ function locatePageCalc(text) {
 /* ---------------- خطوط QCF + ملاءمة الصفحة ---------------- */
 const QCF_CDN = 'https://verses.quran.foundation/fonts/quran/hafs/v2/woff2/p';
 const pageFonts = new Map();
+async function fetchFontBlob(u) {
+  try {
+    const c = await caches.open(MUSHAF_CACHE);
+    const hit = await c.match(u, { ignoreSearch: true });
+    if (hit) return { blob: await hit.blob(), from: 'cache' };
+  } catch (e) {}
+  try {
+    const r = await fetch(u);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const b = await r.blob();
+    try { const c2 = await caches.open(MUSHAF_CACHE); await c2.put(u, new Response(b.slice(0), { headers: { 'Content-Type': 'font/woff2' } })); } catch (e) {}
+    return { blob: b, from: 'net' };
+  } catch (e) { return null; }
+}
 async function ensurePageFont(n) {
   const name = 'QCF_P' + String(n).padStart(3, '0');
   if (pageFonts.has(name)) return pageFonts.get(name) ? name : null;
-  const url = QCF_CDN + n + '.woff2';
+  const local = new URL('fonts/' + name + '.woff2', location.href).href;
+  const cdn = QCF_CDN + n + '.woff2';
+  let got = await fetchFontBlob(local);
+  let src = 'local';
+  if (!got) { got = await fetchFontBlob(cdn); src = 'cdn'; }
+  if (!got) {
+    pageFonts.set(name, false);
+    if (window.__log) window.__log('font', 'fail(loadFont, page=' + n + ', file=' + name + '.woff2) → not loaded', '', true);
+    return null;
+  }
   try {
-    let cache = null; try { cache = await caches.open('tasmee-qcf-v1'); } catch (e) {}
-    let blob = null;
-    if (cache) { const hit = await cache.match(url); if (hit) blob = await hit.blob(); }
-    if (!blob) {
-      const r = await fetch(url);
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      blob = await r.blob();
-      if (cache) { try { await cache.put(url, new Response(blob.slice(), { headers: { 'Content-Type': 'font/woff2' } })); } catch (e) {} }
-    }
-    const u = URL.createObjectURL(blob);
+    const u = URL.createObjectURL(got.blob);
     const st = document.createElement('style');
     st.textContent = "@font-face{font-family:'" + name + "';src:url('" + u + "') format('woff2');font-display:block;}";
     document.head.appendChild(st);
     pageFonts.set(name, true);
+    if (window.__log) window.__log('font', 'loadFont(page=' + n + ', src=' + src + ', from=' + got.from + ') → ok');
     return name;
   } catch (e) {
     pageFonts.set(name, false);
+    if (window.__log) window.__log('font', 'fail(loadFont, page=' + n + ') → ' + ((e && e.message) || e), '', true);
     return null;
   }
 }
@@ -500,7 +553,7 @@ async function ensureMushafBundle() {
     files = (await res.json()).files || [];
   } catch (e) {
     if (window.__log) window.__log('mushaf', 'فشل قراءة قائمة حزمة المصحف', e && e.message);
-    mushafBundle.busy = false; mushafBundle.ready = true; paintBoot(); return;
+    mushafBundle.busy = false; mushafBundle.ready = false; paintBoot(); return;
   }
   mushafBundle.total = files.length;
   let done = 0, failed = 0;
@@ -1010,6 +1063,7 @@ function progress() { try { return JSON.parse(localStorage.getItem('tasmee.progr
 function saveProgress(p) { localStorage.setItem('tasmee.progress', JSON.stringify(p)); }
 
 function renderHome() {
+  if (!state.mushaf || !state.quran) { if (window.__log) window.__log('ui', 'fail(renderHome) → data=null', '', true); return; }
   const list = $('surahList');
   const q = ($('search').value || '').trim();
   list.innerHTML = '';
@@ -1481,6 +1535,7 @@ function wavBlob(audio, from, to) {
 
 /* ---------------- الصفحة ---------------- */
 function openPage(n) {
+  if (!state.mushaf) { if (window.__log) window.__log('page', 'fail(openPage, page=' + n + ') → mushaf=null', '', true); showDataError('mushaf_full.json'); return; }
   state.lastMarks = {};
   state.pageTurnAt = Date.now(); state.liveIdx = null; state.liveWords = 0;
   if (!n || !state.mushaf[String(n)]) return;
@@ -1549,6 +1604,7 @@ function bindSwipe() {
 }
 
 function renderPage() {
+  if (!state.mushaf) { if (window.__log) window.__log('page', 'fail(renderPage) → mushaf=null', '', true); return; }
   const n = state.page;
   const pg = state.mushaf[String(n)] || { lines: [] };
   const frame = $('mushaf');
@@ -2915,8 +2971,9 @@ function bind() {
 (async function main() {
   bind();
   obBind();
-  await loadData();
+  const okData = await loadData();
   tmark('data');
+  if (!okData) { if (window.__log) window.__log('boot', 'fail(loadData) → شاشة بيانات ناقصة'); return; }
   renderHome();
   const last = Number(localStorage.getItem('tasmee.lastPage') || 0);
   openPage(last >= 1 && last <= 604 ? last : 1);
