@@ -16,7 +16,8 @@ async function fetchCached(url, label, part) {
   let cache = null;
   try { cache = await caches.open(MODEL_CACHE); } catch (e) { cache = null; }
   if (cache) {
-    const hit = await cache.match(url);
+    let hit = await cache.match(url, { ignoreVary: true });
+    if (!hit) { const all = await cache.keys(); const key = all.find(function(k){ return k.url.split('?')[0] === url.split('?')[0]; }); if (key) hit = await cache.match(key, { ignoreVary: true }); }
     if (hit) {
       modelFromCache = true;
       const buf = await hit.arrayBuffer();
@@ -29,7 +30,7 @@ async function fetchCached(url, label, part) {
   for (const name of LEGACY_CACHES) {
     try {
       const old = await caches.open(name);
-      const hit = await old.match(url);
+      const hit = await old.match(url, { ignoreVary: true });
       if (hit) {
         const buf = await hit.arrayBuffer();
         modelBytes += buf.byteLength;
@@ -50,7 +51,11 @@ async function fetchCached(url, label, part) {
     if (done) break;
     chunks.push(value); got += value.length;
     const frac = total ? got / total : 0.5;
-    say('progress', { msg: 'تنزيل الموديل ' + Math.round(got / 1048576) + ' ميجا', pct: Math.min(0.88, part + frac * 0.85) });
+    const mb = Math.round(got / 1048576);
+    if (mb !== fetchCached._lastMb) {
+      fetchCached._lastMb = mb;
+      say('progress', { msg: 'تنزيل الموديل ' + mb + ' ميجا', pct: Math.min(0.88, part + frac * 0.85) });
+    }
   }
   const out = new Uint8Array(got); let off = 0;
   for (const c of chunks) { out.set(c, off); off += c.length; }
