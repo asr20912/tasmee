@@ -176,17 +176,47 @@
     .word.tm-live { color: inherit; background: #CCCCCC; border-radius: 0.12em; }
     .night .word.tm-bad { color: #CF6679; text-decoration-color: #CF6679; }
     .night .word.tm-live { background: #505050; }
+
+    /* صفحة لسه ما نزلتش: رسالة واضحة بدل حروف مقطعة أو شاشة فاضية */
+    #page-note {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 9vw;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
+      text-align: center;
+    }
+    #page-note.on { display: flex; }
+    #page-note .n-t { font-size: 21px; font-weight: 700; margin-bottom: 10px; }
+    #page-note .n-s { font-size: 15px; line-height: 1.9; opacity: 0.72; }
+    #page-note .n-r {
+      margin-top: 18px;
+      font: inherit;
+      font-size: 15px;
+      color: var(--ink);
+      background: transparent;
+      border: 1px solid currentColor;
+      border-radius: 10px;
+      padding: 8px 18px;
+      opacity: 0.6;
+    }
+    #quran-page.loading-page { visibility: hidden; }
   </style>
 </head>
 
 <body>
   <div id="quran-page"></div>
+  <div id="page-note"><div><div class="n-t"></div><div class="n-s"></div><button class="n-r" type="button" hidden>جرّب تاني</button></div></div>
 
   <script>
     var quranData = null;
     var currentPage = 1;
     try { var qp = Number(new URLSearchParams(location.search).get('p')); if (qp >= 1 && qp <= 604) currentPage = qp; } catch (e) {}
-    var currentFontStyle = null;
+    var currentFontFace = null;
 
     // Every one of the 114 surah-band glyphs measures the same, so its size is
     // a constant here; the basmala varies by surah and ships its own numbers.
@@ -197,19 +227,49 @@
     /// Each page of the 1405 print has its own QCF font: the glyph at a given
     /// code point means a different word on every page, so the font must be
     /// swapped together with the page.
+    var AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+    function toAr(n) { return String(n).replace(/\d/g, function (d) { return AR_DIGITS[Number(d)]; }); }
+
+    /// الخط بيتحمّل بنفسه (FontFace) بدل ما نسيب المتصفح يخفي النص أو يعرض حروف مقطعة:
+    /// لو نزل نرسم، ولو ما نزلش بنقول «لسه ما نزلتش» بوضوح.
     function loadPageFont(pageNum) {
       var padded = String(pageNum).padStart(3, '0');
       var fontName = 'QCF_P' + padded;
-      if (currentFontStyle) { currentFontStyle.remove(); currentFontStyle = null; }
-      var style = document.createElement('style');
+      if (currentFontFace) { try { document.fonts.delete(currentFontFace); } catch (e) {} currentFontFace = null; }
       // خطوط الصفحة على نفس هوست التطبيق — مفيش CDN خارجي
       var local = new URL('../fonts/QCF_P' + padded + '.woff2', location.href).href;
-      var cdn = 'https://cdn.jsdelivr.net/gh/nuqayah/qpc-fonts@master/mushaf-woff2/QCF_P' + padded + '.woff2';
-      style.textContent =
-        "@font-face{font-family:'" + fontName + "';src:url('" + local + "') format('woff2');font-display:block;}";
-      document.head.appendChild(style);
-      currentFontStyle = style;
-      return fontName;
+      var face = new FontFace(fontName, 'url("' + local + '") format("woff2")', { display: 'block' });
+      currentFontFace = face;
+      document.fonts.add(face);
+      return face.load();
+    }
+
+    var noteTimer = null;
+    function showNote(title, sub, retry) {
+      var box = document.getElementById('page-note');
+      box.querySelector('.n-t').textContent = title;
+      box.querySelector('.n-s').textContent = sub || '';
+      var b = box.querySelector('.n-r');
+      b.hidden = !retry;
+      box.classList.add('on');
+      window.__pageMissing = true;
+    }
+    function hideNote() {
+      var box = document.getElementById('page-note');
+      box.classList.remove('on');
+      window.__pageMissing = false;
+    }
+
+    function showPageMissing(pageNum) {
+      var c = document.getElementById('quran-page');
+      c.classList.remove('loading-page');
+      c.innerHTML = '';
+      showNote(
+        'الصفحة دي لسه ما نزلتش',
+        'صفحة ' + toAr(pageNum) + ' — نزّل المصحف كامل من القائمة عشان تفتح من غير نت',
+        true
+      );
+      try { parent.postMessage({ type: 'tasmee-page-missing', page: pageNum }, '*'); } catch (e) {}
     }
 
     function initializeData(pagesJsonObj) {
@@ -217,7 +277,7 @@
         quranData = typeof pagesJsonObj === 'string' ? JSON.parse(pagesJsonObj) : pagesJsonObj;
         loadPage(currentPage);
       } catch (e) {
-        document.getElementById('quran-page').textContent = 'Failed to parse data: ' + e.message;
+        showNote('تخطيط المصحف لسه ما نزلش', 'اقفل الصفحة وافتحها تاني بعد ما النت يرجع', true);
       }
     }
 
@@ -228,7 +288,8 @@
       var pageData = quranData[pageNum - 1];
       if (!pageData) return;
 
-      var fontName = loadPageFont(pageNum);
+      var fontName = 'QCF_P' + String(pageNum).padStart(3, '0');
+      var fontReady = loadPageFont(pageNum);
       var container = document.getElementById('quran-page');
       container.innerHTML = '';
       container.style.fontFamily = "'" + fontName + "'";
@@ -238,16 +299,34 @@
         container.appendChild(renderLine(lines[i], pageNum));
       }
 
+      // النص بيتخفي لحد ما الخط يوصل — مفيش حروف مقطعة ولا شاشة فاضية في النص.
       // Measuring before the page font has arrived would size the page against
-      // the fallback font, so fit once now (for the first paint) and again as
-      // soon as the real glyphs are available.
-      fitPage();
-      fillHeight();
-      window.__madaniReady = true;
-      if (document.fonts && document.fonts.load) {
-        document.fonts.load('30px "' + fontName + '"').then(fitPage).catch(fitPage);
-        document.fonts.ready.then(function(){fitPage();fillHeight();});
-      }
+      // the fallback font, so the fit runs after the glyphs are available.
+      container.classList.add('loading-page');
+      window.__madaniReady = false;
+      var settled = false;
+      if (noteTimer) { clearTimeout(noteTimer); noteTimer = null; }
+      noteTimer = setTimeout(function () {
+        if (settled) return;
+        showNote('بنزّل صفحة ' + toAr(pageNum) + '…', 'استنى ثانية', false);
+      }, 2500);
+      fontReady.then(function () {
+        if (settled) return;
+        settled = true;
+        if (noteTimer) { clearTimeout(noteTimer); noteTimer = null; }
+        hideNote();
+        container.classList.remove('loading-page');
+        fitPage();
+        fillHeight();
+        window.__madaniReady = true;
+        try { parent.postMessage({ type: 'tasmee-page-ok', page: pageNum }, '*'); } catch (e) {}
+        document.fonts.ready.then(function () { fitPage(); fillHeight(); });
+      }).catch(function () {
+        if (settled) return;
+        settled = true;
+        if (noteTimer) { clearTimeout(noteTimer); noteTimer = null; }
+        showPageMissing(pageNum);
+      });
     }
 
     function renderLine(lineData, pageNum) {
@@ -459,8 +538,18 @@
         window.__wordMap[el.dataset.loc] = el;
       });
       window.__madaniReady = true;
-    }).catch(function (e) {
-      document.getElementById('quran-page').textContent = 'تعذر تحميل التخطيط: ' + e.message;
+    }).catch(function () {
+      showNote('تخطيط المصحف لسه ما نزلش', 'اقفل الصفحة وافتحها تاني بعد ما النت يرجع', true);
+    });
+
+    // زرار «جرّب تاني» — بيعيد تحميل نفس الصفحة
+    document.getElementById('page-note').addEventListener('click', function (ev) {
+      if (!ev.target.classList.contains('n-r')) return;
+      hideNote();
+      var c = document.getElementById('quran-page');
+      c.classList.add('loading-page');
+      if (quranData) loadPage(currentPage);
+      else location.reload();
     });
 
     window.applyMarks = function (marks) {

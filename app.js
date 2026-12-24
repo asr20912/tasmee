@@ -1697,7 +1697,8 @@ function renderPage() {
   const meta = `صفحة ${ar(n)}` + (pg.juz ? ` | الجزء ${ar(pg.juz)}` : '') + (pg.hizb ? ` | الحزب ${ar(pg.hizb)}` : '');
   $('pbMeta').textContent = meta;
   const _hint = !state.ready && !state.modelStarted;
-  setMic(state.ready ? 'اضغط المايك واقرأ' : (state.modelStarted ? `بنزّل الموديل الصوتي ${ar(state.modelPct || 0)}٪…` : 'الموديل الصوتي مش متحمّل — دوس المايك عشان ينزّل'));
+  if (state.pageMissing === n) setMic('الصفحة دي لسه ما نزلتش — نزّل المصحف كامل من القائمة');
+  else setMic(state.ready ? 'اضغط المايك واقرأ' : (state.modelStarted ? `بنزّل الموديل الصوتي ${ar(state.modelPct || 0)}٪…` : 'الموديل الصوتي مش متحمّل — دوس المايك عشان ينزّل'));
   try { const ml = $('micline'); if (ml) ml.style.color = (_hint || state.ready) ? 'var(--muted)' : ''; } catch (e) {}
   const first = words[0] ? words[0].loc.split(':').map(Number) : null;
   $('reciterAudio').src = first ? reciterUrl(first[0], first[1]) : '';
@@ -2936,6 +2937,17 @@ function bind() {
   window.addEventListener('message', (ev) => {
     const d = ev.data || {};
     if (d.type === 'tasmee-word') openWordMenu(d.loc, d.x, d.y, d.h);
+    if (d.type === 'tasmee-page-missing') {
+      state.pageMissing = Number(d.page) || state.page;
+      if (window.__log) window.__log('page', 'openPage(page=' + d.page + ') → الصفحة لسه ما نزلتش');
+      setMic('الصفحة دي لسه ما نزلتش — نزّل المصحف كامل من القائمة');
+    }
+    if (d.type === 'tasmee-page-ok') {
+      if (state.pageMissing === Number(d.page)) {
+        state.pageMissing = null;
+        setMic(state.ready ? 'اضغط المايك واقرأ' : 'الموديل الصوتي مش متحمّل — دوس المايك عشان ينزّل');
+      }
+    }
   });
   if ($('popUser')) $('popUser').onclick = playUser;
   if ($('popReciter')) $('popReciter').onclick = playReciter;

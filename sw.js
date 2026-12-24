@@ -3,7 +3,7 @@
    - كاش الموديل tasmee-model-v1 ثابت ومبيتمسحش أبدًا
    - كل المسارات نسبية لـ self.registration.scope (يشتغل على الجذر وعلى /tasmee/) */
 const SCOPE = self.registration.scope;
-const VERSION = '2026-12-24.0013';
+const VERSION = '2026-12-24.1045';
 const APP_CACHE = 'tasmee-app-' + VERSION;
 const MODEL_CACHE = 'tasmee-model-v1';
 const FONT_CACHE = 'tasmee-mushaf-v3';  // حزمة المصحف (خطوط + بيانات): بتفضل مع التحديثات
@@ -21,13 +21,12 @@ const PRECACHE = [
   './manifest.webmanifest',
   './bismillah.woff2',
   './surah-header.woff2',
-  './mushaf.json',
   './pages.json',
   './quran.json',
   './surahs.json',
   './surah_bands.json',
-  './fonts/Amiri-Regular.ttf',
-  './fonts/Cairo.ttf',
+  './fonts/Amiri-Regular.woff2',
+  './fonts/Cairo.woff2',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-512-maskable.png',
