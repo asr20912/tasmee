@@ -1688,7 +1688,8 @@ function renderPage() {
   const chs0 = hasQuran() ? state.quran.chapters : (state.surahsList || []);
   const surahs = surahNums.map((s) => ((chs0[s - 1] || [0, ''])[1] || ''));
   let title = '';
-  const metaS = state.pageMeta && state.pageMeta[String(n)] && state.pageMeta[String(n)].surahs;
+  const smallS = state.pageSurahs && state.pageSurahs[String(n)];
+  const metaS = (smallS && smallS.length) ? smallS : (state.pageMeta && state.pageMeta[String(n)] && state.pageMeta[String(n)].surahs);
   if (metaS && metaS.length) title = metaS.join(' – ');
   if (!title && surahs.length) title = surahs.filter(Boolean).join(' – ');
   if (!title && pg.surah) title = pg.surah;
@@ -3072,6 +3073,12 @@ function bind() {
     if (window.__log) window.__log('data', 'surahs.json → ' + list.length + ' سورة');
     try { renderTabs(); } catch (e) {}
   }).catch((e) => { if (window.__log) window.__log('data', 'fail(surahs.json) → ' + ((e && e.message) || e), '', true); });
+  // أسماء سور كل صفحة — ملف صغير (١٥ ك.ب) بيوصل مع surahs.json عشان العنوان يظهر فورًا
+  fetch('page_surahs.json').then((r) => r.json()).then((ps) => {
+    state.pageSurahs = ps;
+    if (window.__log) window.__log('data', 'page_surahs.json → ' + Object.keys(ps).length + ' صفحة');
+    if (state.page) { try { renderPage(); } catch (e) {} }
+  }).catch((e) => { if (window.__log) window.__log('data', 'fail(page_surahs.json) → ' + ((e && e.message) || e), '', true); });
   fetch('pages.json').then((r) => r.json()).then((pj) => {
     state.pageMeta = (pj && pj.meta) || {};
     if (window.__log) window.__log('data', 'pages.json → meta ' + Object.keys(state.pageMeta).length + ' صفحة');
