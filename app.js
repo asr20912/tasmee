@@ -231,9 +231,12 @@ function locatePage(text) {
   return r;
 }
 
+const LOC_MIN_WORDS = 8;   // أقل من كده مش دليل على صفحة — بنسأل بدل ما نقفل غلط
+
 function locatePageCalc(text) {
   const w = wordsLetters(text || '');
   if (w.length < 3) return { page: null, reason: 'short', words: w.length };
+  if (w.length < LOC_MIN_WORDS) return { page: null, reason: 'few', words: w.length };
   const q = w.slice(0, LOC_MAX);
   const votes = new Map();
   for (const k of [4, 3, 2]) {
@@ -260,14 +263,25 @@ function locatePageCalc(text) {
   });
   scored.sort((a, b) => b.exact - a.exact || b.votes - a.votes);
   const best = scored[0], second = scored[1] || { exact: 0 };
-  const need = Math.max(2, Math.ceil(q.length * 0.45));
-  const tieBreak = best.exact === second.exact && best.votes >= Math.max(4, second.votes * 1.6);
-  const margin = best.exact > second.exact
-    ? (q.length < 10 ? best.exact >= second.exact + 0.5 : (best.exact >= second.exact + 1.5 || best.exact >= second.exact * 1.3))
-    : tieBreak;
-  const out = { page: null, best: best.page, score: best.exact, need: need, second: second.exact, words: q.length };
-  if (best.exact >= need && margin) { out.page = best.page; out.kind = 'align'; }
-  else out.reason = 'weak';
+  // الثقة: لازم نسبة معقولة من الكلمات المسموعة، مش كلمتين في صفحة فيها ١٠٠
+  const need = Math.max(4, Math.ceil(q.length * 0.6));
+  const cur = Number(state.page) || 0;
+  const near = cur ? scored.filter((s) => Math.abs(s.page - cur) <= 3) : scored;
+  const bestNear = near[0] || null;
+  const out = { page: null, best: best.page, score: best.exact, need: need, second: second.exact, words: q.length, cur: cur };
+  // ١) نافذة الصفحة الحالية (±٣) الأول
+  if (bestNear && bestNear.exact >= need) {
+    const secondNear = near[1] || { exact: 0 };
+    const tieNear = bestNear.exact === secondNear.exact && bestNear.votes >= Math.max(4, secondNear.votes * 1.6);
+    const marginNear = bestNear.exact > secondNear.exact
+      ? (bestNear.exact >= secondNear.exact + 1 || bestNear.exact >= secondNear.exact * 1.3)
+      : tieNear;
+    if (marginNear) { out.page = bestNear.page; out.kind = 'align'; return out; }
+  }
+  // ٢) برّه النافذة: لازم تفوّق واضح جدًا، وإلا بنسأل المستخدم هو في أي صفحة
+  const farDecisive = best.exact >= need && best.exact >= second.exact + 2 && best.votes >= Math.max(6, second.votes * 2);
+  if (farDecisive) { out.page = best.page; out.kind = 'align'; return out; }
+  out.reason = cur ? 'far' : 'weak';
   return out;
 }
 
@@ -1841,6 +1855,8 @@ async function startRec(locate = false) {
   state.showMissing = false;
   state.liveStopped = false;
   state.liveWords = 0;
+  state.liveStall = 0;
+  state.lockPage = locate ? null : state.page;   // صفحة مفتوحة بنفسه = مقفولين عليها من الأول
   state.liveAudio = [];
   state.liveBusy = false;
   try {
@@ -1871,7 +1887,7 @@ async function startRec(locate = false) {
     $('bigMic').classList.add('rec');
     setMic('', true);
 
-    if (!locate) state.liveTimer = setInterval(alignTick, 4000);
+    if (!locate) state.liveTimer = setInterval(alignTick, 1200);
     else { state.locateTimer = setInterval(locateTick, 1000); setMic('بسمعك… بدوّر على الصفحة', true); }
 
     let speech = 0, silence = 0, started = false;
@@ -1926,7 +1942,7 @@ function resumeRec() {
   $('pauseBar').hidden = true;
   $('bigMic').classList.remove('paused');
   if (state.locate) state.locateTimer = setInterval(locateTick, 1000);
-  else state.liveTimer = setInterval(alignTick, 4000);
+  else state.liveTimer = setInterval(alignTick, 1200);
   setMic('كمّل قراءة…', true);
   state.silenceMs = 0;
   state.timer = setTimeout(function tick2() {
@@ -1996,7 +2012,7 @@ async function locateTick() {
       state.locate = false;
       clearInterval(state.locateTimer); state.locateTimer = null;
       setMic('');
-      state.liveTimer = setInterval(alignTick, 4000);
+      state.liveTimer = setInterval(alignTick, 1200);
       return;
     }
     if (loc.page) {
@@ -2006,7 +2022,7 @@ async function locateTick() {
       state.pagePicked = true;
       state.liveWords = 0;
       setMic('');
-      state.liveTimer = setInterval(alignTick, 4000);
+      state.liveTimer = setInterval(alignTick, 1200);
     }
   } catch (e) {
     /* تجاهل */
@@ -2022,8 +2038,9 @@ async function alignTick() {
   try {
     const rate = state.audioCtx.sampleRate;
     const all = downsample(state.liveAudio, rate);
-    if (all.length < 1.2 * SR) return;
-    const win = 8 * SR;
+    if (all.length < 0.8 * SR) return;
+    // نافذة قصيرة = تلوين لحظي؛ وطويلة لما مفيش تقدّم (عشان يلحق اللي فاته)
+    const win = ((state.liveStall || 0) >= 2 ? 9 : 4) * SR;
     const seg = all.length > win ? all.subarray(all.length - win) : all;
     const words = pageWords(state.page);
     const start = state.liveWords || 0;
@@ -2035,17 +2052,39 @@ async function alignTick() {
     if (heard) { state.lastHyp = heard; paintLiveText(); }
     let last = -1;
     const maxWords = Math.max(3, Math.round(seg.length / SR * 2.6));
+    // علامات حيّة على الكلمات نفسها — الصح عادي، الغلط أحمر في مكانه على طول
+    // الكلمات اللي لسه ما اتقريتش تفضل بلون النص العادي (مش أصفر) — الأصفر للنتيجة بس
+    const live = state.results[state.page] || (state.results[state.page] = {
+      words: words.map((w) => ({ text: w.text, loc: w.loc, status: 'pending' })),
+      total: words.length, live: true,
+    });
+    live.live = true;
     al.words.forEach((w, i) => {
       if (i >= maxWords) return;
       if (w.rs < 0 || w.re < 0) return;
       const exp = wordsLetters(slice[i].text).join('');
-      const heard = w.heard ? wordsLetters(w.heard).join('') : '';
-      if (!heard || levRatio(exp, heard) < 0.5) return;
-      last = i;
+      const hd = w.heard ? wordsLetters(w.heard).join('') : '';
+      if (!hd) return;
+      const sim = levRatio(exp, hd);
+      const gi = start + i;
+      if (sim >= 0.55) { last = Math.max(last, i); if (live.words[gi] && live.words[gi].status !== 'wrong') live.words[gi].status = 'ok'; }
+      else if (sim < 0.45 && live.words[gi]) live.words[gi].status = 'wrong';
     });
     if (last >= 0) {
       const next = start + last + 1;
-      if (next > (state.liveWords || 0)) { state.liveWords = next; state.liveIdx = start + last; paintLive(); }
+      if (next > (state.liveWords || 0)) { state.liveWords = next; state.liveIdx = start + last; state.liveStall = 0; }
+    } else {
+      state.liveStall = (state.liveStall || 0) + 1;
+    }
+    paintLive();
+    // قفل الصفحة بعد ٨ كلمات واثقة: بعدها بنتابع بالكلمات مش بإعادة القفل
+    if (!state.lockPage && (state.liveWords || 0) >= 8) state.lockPage = state.page;
+    // آخر الصفحة → الصفحة اللي بعدها تفتح لوحدها
+    if (words.length && (state.liveWords || 0) >= words.length - 1 && state.page < 604 && !state.pageFlipBusy) {
+      state.pageFlipBusy = true;
+      const nx = state.page + 1;
+      if (window.__log) window.__log('page', 'autoFlip(from=' + state.page + ') → ' + nx);
+      setTimeout(() => { state.pageFlipBusy = false; if (state.rec && !state.locate) { openPage(nx); state.liveStall = 0; } }, 600);
     }
   } catch (e) {
     /* تجاهل */
@@ -2175,6 +2214,10 @@ function paintLiveText() {
   const dbg = $('dbgText');
   if (dbg && !dbg.hidden) { dbg.textContent = 'سمعت: ' + (txt || '—'); dbg.title = txt; placeDbg(); }
   if (!el) return;
+  // القارئ صفحة مصحف نضيفة — النص المسموع مش بيظهر فوق الصفحة (إلا لو وضع التشخيص شغال)
+  let showHyp = false;
+  try { showHyp = localStorage.getItem('tasmee.showHyp') === '1'; } catch (e) {}
+  if (!showHyp) { el.hidden = true; el.innerHTML = ''; return; }
   if (!txt) { el.hidden = true; el.innerHTML = ''; return; }
   const ws = txt.split(/\s+/).filter(Boolean).slice(-14);
   el.hidden = false;
@@ -2292,8 +2335,11 @@ async function check(blob) {
         openPage(loc.page);
         state.pagePicked = true;
         setMic(`لقيتك في صفحة ${ar(loc.page)} — بحسب النتيجة`);
-      } else if (loc.reason === 'short') {
-        setMic('مش واضح — اقرأ آية كاملة (٣ كلمات على الأقل) وأنا هلاقي الصفحة');
+      } else if (loc.reason === 'short' || loc.reason === 'few') {
+        setMic('مش سامع كفاية — اقرأ ٨ كلمات على الأقل (آية كاملة) وأنا هلاقي الصفحة');
+        return;
+      } else if (loc.reason === 'far') {
+        setMic('مش متأكد من الصفحة — انت في أي صفحة؟ اقفلها من السور وأنا هسمعك');
         return;
       } else {
         setMic('مش واضح — اقرأ آية تانية، هحاول تاني');
@@ -2318,6 +2364,15 @@ async function check(blob) {
     state.results[state.page] = res;
     state.sessionAudio = audio;
     state.slices = slices;
+    recompute(res);
+    // مفيش كلمة صح واحدة = الصفحة أو القراءة مش مطابقة — منعرضش شاشة نتيجة مليانة «ناقص»
+    if (!res.ok && res.total > 6) {
+      renderPage();
+      paintMarks();
+      if (window.__log) window.__log('match', 'skipResult(page=' + state.page + ', ok=0, yellow=' + res.review + ') → مفيش نتيجة');
+      setMic('مش سامعك كفاية — مفيش كلمة اتطابقت. اقرأ آية كاملة وأنا هسمعك تاني');
+      return;
+    }
     renderPage();
     showSummary(res);
     renderResultList(res);

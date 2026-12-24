@@ -27,7 +27,9 @@
     try {
       var n = errs(read());
       var b = document.getElementById('logBadge');
-      if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n); }
+      var onReader = false;
+      try { onReader = ((document.querySelector('.screen.active') || {}).id) === 'session'; } catch (e) {}
+      if (b) { b.hidden = !n || onReader; b.textContent = n > 99 ? '99+' : String(n); }
     } catch (e) {}
   }
   window.__log = function (kind, msg, extra, isErr) {
@@ -82,7 +84,7 @@
   window.addEventListener('beforeunload', function () { window.__log('boot', 'قفل الصفحة'); });
 })();
 </script>
-<link rel="stylesheet" href="styles.css?v=2026-12-24.1100" />
+<link rel="stylesheet" href="styles.css?v=2026-12-24.1220" />
 </head>
 <body>
 
@@ -439,7 +441,7 @@
 
 <audio id="reciterAudio" preload="none"></audio>
 <script src="vendor/ort/ort.min.js"></script>
-<script type="module" src="app.js?v=2026-12-24.1100"></script>
+<script type="module" src="app.js?v=2026-12-24.1220"></script>
 
 </body>
 </html>

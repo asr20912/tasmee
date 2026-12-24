@@ -320,7 +320,20 @@
         fillHeight();
         window.__madaniReady = true;
         try { parent.postMessage({ type: 'tasmee-page-ok', page: pageNum }, '*'); } catch (e) {}
+        // الملاءمة بتتعاد بعد ما التخطيط يستقر: الخط والتنسيق ممكن يغيّروا ارتفاع السطر
+        // بعد الرسم الأول، وساعتها لازم مسافة السطور تتظبط تاني عشان الصفحة تفضل كاملة
         document.fonts.ready.then(function () { fitPage(); fillHeight(); });
+        // ملاءمة متكرّرة لحد ما الصفحة تستقر (الخط والتنسيق بيغيّروا ارتفاع السطر بعد الرسم)
+        var tries = 0;
+        var fitTimer = setInterval(function () {
+          if (currentPage !== pageNum || ++tries > 14) { clearInterval(fitTimer); return; }
+          fitPage();
+          fillHeight();
+          var pg = document.getElementById('quran-page');
+          if (pg && pg.style.getPropertyValue('--row-pitch') && pg.scrollHeight <= (window.innerHeight || 0) + 2) {
+            clearInterval(fitTimer);
+          }
+        }, 200);
       }).catch(function () {
         if (settled) return;
         settled = true;
@@ -391,10 +404,15 @@
       var rows = page.querySelectorAll('.row');
       if (!rows.length) return;
       var cs = getComputedStyle(page);
-      var avail = Math.min(page.clientHeight, window.innerHeight) - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      // الارتفاع المتاح = ارتفاع نافذة العرض (مش ارتفاع المحتوى، اللي بيكبر مع الصفحة)
+      var viewH = window.innerHeight || page.clientHeight || 0;
+      var avail = viewH - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
       var fs = parseFloat(page.style.fontSize) || 24;
       var pitch = avail / (rows.length * fs);          // بالـ em
       if (isFinite(pitch) && pitch > 1.2) page.style.setProperty('--row-pitch', pitch.toFixed(4));
+      // تغيير مسافة السطور بيغيّر مكان كل صف — لازم نعيد ملاءمة الأشرطة والبسملة بعدها،
+      // وإلا شريط السورة يفضل مرسوم على مكانه القديم ويتراكب مع سطر النص
+      fitOrnaments(page);
     }
 
     function fitPage() {
@@ -470,7 +488,9 @@
         el.style.fontSize = size + 'px';
 
         var baseline = el.querySelector('.baseline-probe').getBoundingClientRect().top;
-        var inkCentre = baseline - c * size;
+        // c = ارتفاع منتصف الحبر فوق السطر؛ لو مش معروف نفترض نص ارتفاع الحبر
+        var cy = (isFinite(c) && c > 0) ? c : h / 2;
+        var inkCentre = baseline - cy * size;
         el.style.transform = 'translateY(' + (row.top + row.height / 2 - inkCentre) + 'px)';
       });
     }

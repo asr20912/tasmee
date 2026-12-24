@@ -56,6 +56,9 @@ async function sha256hex(buf) {
 
 // تنزيل الموديل من نفس هوست التطبيق — ١٦ جزء + تحقق hash لكل جزء + استكمال
 async function downloadLocalChunks(url, label, part) {
+  // كاش الموديل — لازم نفتحه هنا؛ من غير كده المرجع كان بيوقع ويرجع لـHuggingFace
+  let cache = null;
+  try { cache = await caches.open(MODEL_CACHE); } catch (e) { cache = null; }
   const base = new URL('model/', self.location.href).href;
   const manRes = await fetchT(base + 'model_manifest.json', {}, 20000);
   if (!manRes.ok) throw new Error('manifest HTTP ' + manRes.status);
